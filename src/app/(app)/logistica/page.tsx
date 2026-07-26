@@ -298,7 +298,6 @@ export default function MagatzemsPage() {
       {modalSitja && (
         <ModalSitja
           sitjaExistent={modalSitja.existent}
-          ubicacions={ubicacions}
           onTancar={() => setModalSitja(null)}
           onSalvat={() => setModalSitja(null)}
         />
