@@ -1,28 +1,31 @@
 import { queryTenant, type TenantContext } from '../client'
-import type { EstocMagatzemComplet, CatalegsConsum, TipusPinso, Sitja, MagatzemFarratge } from '@/types/logistica'
+import type {
+  EstocMagatzemComplet,
+  CatalegsConsum,
+  TipusPinso,
+  TipusMagatzem,
+  TipusLlet,
+  Sitja,
+  MagatzemFarratge,
+} from '@/types/logistica'
 import { calcularQuantitatEnTones } from '@/lib/logistica/logistica-calculs'
 
 /**
  * Retorna l'estoc de tots els magatzems i sitges (actius i
  * deshabilitats), amb l'estat d'alerta ja resolt.
  *
- * @param ctx - Context del tenant (schema, usuari, rol)
- * @returns Array de magatzems/sitges amb estoc i alerta
- *
+ * @remarks Model ACTUALITZAT juliol 2026 (migració
+ * 14_migracio_magatzems_granja_directa.sql): el nom d'un magatzem
+ * ve de la seva pròpia columna `nom` (abans es "manllevava" el nom
+ * de la zona on vivia, que ja no existeix); el tipus ve del catàleg
+ * tancat `tipus_magatzem_cataleg` (abans text lliure).
  * @remarks NO reutilitza la vista v_estoc_magatzems (usada al
  * Dashboard) perquè aquesta filtra `WHERE estat = 'Actiu'`. La
  * pantalla de Control d'Estoc necessita veure TOTS els magatzems.
- * @remarks Per a sitges, `tipusProducte` és ara el nom del tipus de
- * pinso del catàleg (JOIN amb tipus_pinso_cataleg), no text lliure
- * (database/07_migracio_pinsos_magatzems.sql).
- * @remarks FIX (juliol 2026): el UNION ALL està embolicat en una
- * subconsulta (`combined`) perquè l'ORDER BY final pugui fer servir
- * expressions (`"estatAlerta" = 'ESGOTAT'`) — PostgreSQL NOMÉS
- * permet noms de columna simples a l'ORDER BY directament sobre un
- * UNION/UNION ALL, no expressions ni funcions (error 0A000: "invalid
- * UNION/INTERSECT/EXCEPT ORDER BY clause"). Un intent anterior
- * d'aquesta mateixa correcció (fa mesos) va quedar amb la mateixa
- * sintaxi invàlida sense detectar-ho fins ara.
+ * @remarks FIX (juliol 2026, arrossegat de la versió anterior):
+ * l'ORDER BY amb expressions està embolicat en una subconsulta —
+ * PostgreSQL no permet expressions a l'ORDER BY directament sobre
+ * un UNION ALL.
  * @remarks Control d'accés: Admin i Treballador (lectura), Veterinari
  * sense accés.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
@@ -66,8 +69,8 @@ export async function getEstocComplet(ctx: TenantContext): Promise<EstocMagatzem
        SELECT
          'magatzem' AS tipus,
          mf.id,
-         mf.tipus_farratge AS nom,
-         mf.tipus_farratge AS "tipusProducte",
+         mf.nom,
+         tm.nom AS "tipusProducte",
          mf.estoc_actual_tones AS "estocActual",
          'tones' AS unitat,
          mf.capacitat_maxima_tones AS capacitat,
@@ -79,6 +82,7 @@ export async function getEstocComplet(ctx: TenantContext): Promise<EstocMagatzem
            ELSE 'NORMAL'
          END AS "estatAlerta"
        FROM magatzems_farratge mf
+       LEFT JOIN tipus_magatzem_cataleg tm ON tm.id = mf.tipus_magatzem_id
        CROSS JOIN configuracio_general cg
      ) combined
      ORDER BY "estatAlerta" = 'ESGOTAT' DESC, "estatAlerta" = 'BAIX' DESC, nom`
@@ -96,7 +100,13 @@ export async function getEstocComplet(ctx: TenantContext): Promise<EstocMagatzem
  * Massius: orígens (només magatzems/sitges ACTIUS) i destins
  * (zones on hi ha animals que consumeixen).
  *
- * @remarks Sense canvis respecte a la versió anterior.
+ * @remarks Model ACTUALITZAT juliol 2026: el nom d'un magatzem ve de
+ * la seva pròpia columna `nom`.
+ * @remarks Destí filtrat a NAU_ANIMALS i PASTURA únicament.
+ * @remarks Cada origen inclou zonaVinculadaId/nomZonaVinculada — si
+ * n'hi ha, el client precompleta i bloqueja el Destí automàticament.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
 export async function getCatalegsConsum(ctx: TenantContext): Promise<CatalegsConsum> {
   const [sitges, magatzems, zones] = await Promise.all([
@@ -118,14 +128,14 @@ export async function getCatalegsConsum(ctx: TenantContext): Promise<CatalegsCon
       nomZonaVinculada: string | null
     }>(
       ctx,
-      `SELECT mf.id, mf.tipus_farratge AS nom,
+      `SELECT mf.id, mf.nom,
               mf.pes_mitja_bala_kg AS "pesMitjaBalaKg",
               mf.zona_vinculada_id AS "zonaVinculadaId",
               z.nom AS "nomZonaVinculada"
        FROM magatzems_farratge mf
        LEFT JOIN zones_infraestructura z ON z.id = mf.zona_vinculada_id
        WHERE mf.estat = 'Actiu'
-       ORDER BY mf.tipus_farratge`
+       ORDER BY mf.nom`
     ),
     queryTenant<{ id: number; nom: string; tipusZona: 'NAU_ANIMALS' | 'PASTURA' }>(
       ctx,
@@ -162,9 +172,8 @@ export async function getCatalegsConsum(ctx: TenantContext): Promise<CatalegsCon
 /**
  * Registra un consum massiu, escrivint a la taula corresponent
  * segons el tipus d'origen, i descompta l'estoc.
- *
- * @remarks Sense canvis — confirmat correcte via prova directa a la
- * BD (2000 - 50 = 1950). El bug reportat no era aquí.
+ * @remarks Sense canvis respecte a la versió anterior — no
+ * referencia `nom` ni `tipus_magatzem_id`.
  */
 export async function registrarConsum(
   ctx: TenantContext,
@@ -340,6 +349,146 @@ export async function actualitzarTipusPinso(
 }
 
 /**
+ * Retorna el catàleg tancat de Tipus de Magatzem (Palla, Alfals,
+ * Llet en pols...).
+ *
+ * @remarks Nou juliol 2026 (migració
+ * 14_migracio_magatzems_granja_directa.sql) — substitueix el camp
+ * de text lliure "tipus_farratge".
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function getTipusMagatzemCataleg(ctx: TenantContext): Promise<TipusMagatzem[]> {
+  return queryTenant<TipusMagatzem>(ctx, `SELECT id, nom FROM tipus_magatzem_cataleg ORDER BY nom`)
+}
+
+/**
+ * Crea un tipus de magatzem nou al catàleg.
+ * @remarks `nom` té una constraint UNIQUE — un nom duplicat
+ * llençarà un error que l'endpoint ha de traduir a un missatge clar.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function crearTipusMagatzem(ctx: TenantContext, nom: string): Promise<{ id: number }> {
+  const rows = await queryTenant<{ id: number }>(
+    ctx,
+    `INSERT INTO tipus_magatzem_cataleg (nom) VALUES ($1) RETURNING id`,
+    [nom]
+  )
+  return rows[0]
+}
+
+/**
+ * Actualitza un tipus de magatzem existent.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function actualitzarTipusMagatzem(
+  ctx: TenantContext,
+  id: number,
+  nom: string
+): Promise<void> {
+  await queryTenant(ctx, `UPDATE tipus_magatzem_cataleg SET nom = $1 WHERE id = $2`, [nom, id])
+}
+
+/**
+ * Retorna el catàleg de Tipus de Llet (fórmules de llet en pols),
+ * amb els seus components.
+ *
+ * @remarks Nou juliol 2026 — pensat per a un futur mòdul de costos
+ * de vedells mamons, NO vinculat directament a cap magatzem.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function getTipusLletCataleg(ctx: TenantContext): Promise<TipusLlet[]> {
+  const [tipus, components] = await Promise.all([
+    queryTenant<{ id: number; codi: string; nom: string }>(
+      ctx,
+      `SELECT id, codi, nom FROM tipus_llet_cataleg ORDER BY nom`
+    ),
+    queryTenant<{ id: number; tipusLletId: number; nomComponent: string; percentatge: string }>(
+      ctx,
+      `SELECT id, tipus_llet_id AS "tipusLletId", nom_component AS "nomComponent", percentatge
+       FROM component_llet ORDER BY nom_component`
+    ),
+  ])
+
+  return tipus.map((t) => ({
+    ...t,
+    components: components
+      .filter((c) => c.tipusLletId === t.id)
+      .map((c) => ({ id: c.id, nomComponent: c.nomComponent, percentatge: Number(c.percentatge) })),
+  }))
+}
+
+/**
+ * Crea un tipus de llet nou amb la seva composició.
+ * @remarks Mateix patró que crearTipusPinso.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function crearTipusLlet(
+  ctx: TenantContext,
+  params: { codi: string; nom: string; components: { nomComponent: string; percentatge: number }[] }
+): Promise<{ id: number }> {
+  const rows = await queryTenant<{ id: number }>(
+    ctx,
+    `WITH nou_tipus AS (
+       INSERT INTO tipus_llet_cataleg (codi, nom)
+       VALUES ($1, $2)
+       RETURNING id
+     ),
+     nous_components AS (
+       INSERT INTO component_llet (tipus_llet_id, nom_component, percentatge)
+       SELECT nt.id, c.nom, c.percentatge
+       FROM nou_tipus nt
+       CROSS JOIN UNNEST($3::text[], $4::decimal[]) AS c(nom, percentatge)
+     )
+     SELECT id FROM nou_tipus`,
+    [
+      params.codi,
+      params.nom,
+      params.components.map((c) => c.nomComponent),
+      params.components.map((c) => c.percentatge),
+    ]
+  )
+  return rows[0]
+}
+
+/**
+ * Actualitza un tipus de llet existent, substituint completament la
+ * seva llista de components.
+ * @remarks Mateix patró que actualitzarTipusPinso.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function actualitzarTipusLlet(
+  ctx: TenantContext,
+  id: number,
+  params: { codi: string; nom: string; components: { nomComponent: string; percentatge: number }[] }
+): Promise<void> {
+  await queryTenant(
+    ctx,
+    `WITH actualitza_tipus AS (
+       UPDATE tipus_llet_cataleg SET codi = $2, nom = $3 WHERE id = $1
+     ),
+     esborra_components AS (
+       DELETE FROM component_llet WHERE tipus_llet_id = $1
+     )
+     INSERT INTO component_llet (tipus_llet_id, nom_component, percentatge)
+     SELECT $1::integer, c.nom, c.percentatge
+     FROM UNNEST($4::text[], $5::decimal[]) AS c(nom, percentatge)`,
+    [
+      id,
+      params.codi,
+      params.nom,
+      params.components.map((c) => c.nomComponent),
+      params.components.map((c) => c.percentatge),
+    ]
+  )
+}
+
+/**
  * Retorna totes les sitges amb el nom de la seva ubicació i del
  * tipus de pinso que emmagatzemen.
  * @remarks Sense canvis respecte a la versió anterior.
@@ -455,15 +604,22 @@ export async function actualitzarSitja(
 }
 
 /**
- * Retorna tots els magatzems de farratge amb el nom de la seva zona.
- * @remarks Sense canvis respecte a la versió anterior.
+ * Retorna tots els magatzems amb el nom de la seva granja i tipus.
+ *
+ * @remarks Model ACTUALITZAT juliol 2026: JOIN a `ubicacions`
+ * (granja, directe) en comptes de `zones_infraestructura`, i a
+ * `tipus_magatzem_cataleg` en comptes del text lliure "tipus_farratge".
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
 export async function getMagatzems(ctx: TenantContext): Promise<MagatzemFarratge[]> {
   const rows = await queryTenant<{
     id: number
-    zonaId: number
-    nomZona: string
-    tipusFarratge: string
+    nom: string
+    ubicacioId: number
+    nomUbicacio: string
+    tipusMagatzemId: number
+    nomTipusMagatzem: string
     capacitatMaximaTones: string | null
     estocActualTones: string
     estocMinimTones: string | null
@@ -474,10 +630,11 @@ export async function getMagatzems(ctx: TenantContext): Promise<MagatzemFarratge
   }>(
     ctx,
     `SELECT
-       mf.id,
-       mf.zona_id AS "zonaId",
-       z.nom      AS "nomZona",
-       mf.tipus_farratge AS "tipusFarratge",
+       mf.id, mf.nom,
+       mf.ubicacio_id AS "ubicacioId",
+       u.nom          AS "nomUbicacio",
+       mf.tipus_magatzem_id AS "tipusMagatzemId",
+       tm.nom               AS "nomTipusMagatzem",
        mf.capacitat_maxima_tones AS "capacitatMaximaTones",
        mf.estoc_actual_tones     AS "estocActualTones",
        mf.estoc_minim_tones      AS "estocMinimTones",
@@ -486,9 +643,10 @@ export async function getMagatzems(ctx: TenantContext): Promise<MagatzemFarratge
        zv.nom                    AS "nomZonaVinculada",
        mf.estat
      FROM magatzems_farratge mf
-     JOIN zones_infraestructura z ON z.id = mf.zona_id
+     JOIN ubicacions u ON u.id = mf.ubicacio_id
+     JOIN tipus_magatzem_cataleg tm ON tm.id = mf.tipus_magatzem_id
      LEFT JOIN zones_infraestructura zv ON zv.id = mf.zona_vinculada_id
-     ORDER BY mf.tipus_farratge`
+     ORDER BY mf.nom`
   )
   return rows.map((r) => ({
     ...r,
@@ -500,15 +658,20 @@ export async function getMagatzems(ctx: TenantContext): Promise<MagatzemFarratge
 }
 
 /**
- * Crea un magatzem de farratge nou, dins d'una zona de tipus
- * COBERT_EMMAGATZEMATGE.
- * @remarks Sense canvis respecte a la versió anterior.
+ * Crea un magatzem nou, vinculat directament a una granja.
+ *
+ * @remarks Model ACTUALITZAT juliol 2026: ja no requereix cap zona
+ * de tipus COBERT_EMMAGATZEMATGE — `ubicacioId` és directament la
+ * granja. `nom` és ara un camp propi obligatori.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
 export async function crearMagatzem(
   ctx: TenantContext,
   params: {
-    zonaId: number
-    tipusFarratge: string
+    nom: string
+    ubicacioId: number
+    tipusMagatzemId: number
     capacitatMaximaTones?: number
     estocActualTones: number
     estocMinimTones?: number
@@ -519,14 +682,15 @@ export async function crearMagatzem(
   const rows = await queryTenant<{ id: number }>(
     ctx,
     `INSERT INTO magatzems_farratge (
-       zona_id, tipus_farratge, capacitat_maxima_tones,
+       nom, ubicacio_id, tipus_magatzem_id, capacitat_maxima_tones,
        estoc_actual_tones, estoc_minim_tones, pes_mitja_bala_kg, zona_vinculada_id
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      RETURNING id`,
     [
-      params.zonaId,
-      params.tipusFarratge,
+      params.nom,
+      params.ubicacioId,
+      params.tipusMagatzemId,
       params.capacitatMaximaTones ?? null,
       params.estocActualTones,
       params.estocMinimTones ?? null,
@@ -538,14 +702,16 @@ export async function crearMagatzem(
 }
 
 /**
- * Actualitza un magatzem de farratge existent (la zona no es pot canviar).
- * @remarks Sense canvis respecte a la versió anterior.
+ * Actualitza un magatzem existent (la granja no es pot canviar).
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
 export async function actualitzarMagatzem(
   ctx: TenantContext,
   id: number,
   params: {
-    tipusFarratge: string
+    nom: string
+    tipusMagatzemId: number
     capacitatMaximaTones?: number
     estocActualTones: number
     estocMinimTones?: number
@@ -556,11 +722,12 @@ export async function actualitzarMagatzem(
   await queryTenant(
     ctx,
     `UPDATE magatzems_farratge
-     SET tipus_farratge = $1, capacitat_maxima_tones = $2, estoc_actual_tones = $3,
-         estoc_minim_tones = $4, pes_mitja_bala_kg = $5, zona_vinculada_id = $6
-     WHERE id = $7`,
+     SET nom = $1, tipus_magatzem_id = $2, capacitat_maxima_tones = $3, estoc_actual_tones = $4,
+         estoc_minim_tones = $5, pes_mitja_bala_kg = $6, zona_vinculada_id = $7
+     WHERE id = $8`,
     [
-      params.tipusFarratge,
+      params.nom,
+      params.tipusMagatzemId,
       params.capacitatMaximaTones ?? null,
       params.estocActualTones,
       params.estocMinimTones ?? null,
@@ -575,21 +742,8 @@ export async function actualitzarMagatzem(
  * Registra una entrada d'estoc repartida manualment entre diversos
  * silos o magatzems del mateix tipus, i opcionalment assigna un
  * tipus de pinso comú a totes les sitges incloses en el repartiment.
- *
- * @param ctx - Context del tenant (schema, usuari, rol)
- * @param params - Tipus (sitja/magatzem), repartiment (id + quantitat
- * per fila), i tipusPinsoId opcional (només aplicable si tipus === 'sitja')
- * @returns Nombre de magatzems/sitges actualitzats
- *
- * @remarks tipusPinsoId (nou): un únic desplegable per a tota
- * l'entrada (no un per sitja) — si s'informa, s'aplica a TOTES les
- * sitges del repartiment en la mateixa operació. Opcional: si no
- * s'informa, cada sitja manté el tipus de pinso que ja tingués
- * assignat (o cap, si no en tenia).
- * @remarks Control d'accés: Admin i Treballador.
- * @remarks Multitenancy: aïllat via queryTenant/search_path. Tot el
- * repartiment (i l'assignació de tipus de pinso, si escau) s'aplica
- * en una única transacció.
+ * @remarks Sense canvis respecte a la versió anterior — no
+ * referencia `nom` ni `tipus_magatzem_id`.
  */
 export async function registrarEntradaEstoc(
   ctx: TenantContext,

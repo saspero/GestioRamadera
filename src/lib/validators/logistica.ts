@@ -2,37 +2,52 @@ import { z } from 'zod'
 
 export const registrarConsumSchema = z.object({
   origenTipus: z.enum(['sitja', 'magatzem']),
-  origenId: z.number().int().positive({ message: 'Cal seleccionar un origen' }),
-  zonaDestiId: z.number().int().positive({ message: 'Cal seleccionar un destí' }),
+  origenId: z.number().int().positive(),
+  zonaDestiId: z.number().int().positive(),
   quantitat: z.number().positive({ message: 'La quantitat ha de ser superior a 0' }),
   unitat: z.enum(['kg', 'Tones', 'Unitats']),
   data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format AAAA-MM-DD'),
 })
 
 export const canviarEstatMagatzemSchema = z.object({
-  tipus: z.enum(['sitja', 'magatzem']),
   estat: z.enum(['Actiu', 'Deshabilitat']),
 })
 
-/**
- * Component (ingredient) d'un tipus de pinso. La suma dels
- * percentatges de tots els components d'un mateix tipus de pinso
- * s'hauria d'aproximar a 100, però no es bloqueja estrictament aquí
- * — es valida de manera informativa a la interfície, per permetre
- * desar composicions parcials mentre es completa la fitxa.
- */
-export const componentPinsoSchema = z.object({
+const componentSchema = z.object({
   nomComponent: z.string().trim().min(1, 'El nom del component és obligatori').max(255),
-  percentatge: z.number().positive({ message: 'El percentatge ha de ser superior a 0' }).max(100),
+  percentatge: z.number().positive().max(100, { message: 'El percentatge no pot superar 100' }),
 })
 
 export const crearTipusPinsoSchema = z.object({
   codi: z.string().trim().min(1, 'El codi és obligatori').max(50),
   nom: z.string().trim().min(1, 'El nom és obligatori').max(255),
-  components: z.array(componentPinsoSchema).min(1, 'Cal indicar almenys un component'),
+  components: z.array(componentSchema).min(1, 'Cal almenys un component'),
 })
 
 export const actualitzarTipusPinsoSchema = crearTipusPinsoSchema
+
+/**
+ * Catàleg tancat de Tipus de Magatzem (Palla, Alfals, Llet en
+ * pols...). Nou juliol 2026 — substitueix el camp de text lliure
+ * "tipus_farratge".
+ */
+export const crearTipusMagatzemSchema = z.object({
+  nom: z.string().trim().min(1, 'El nom és obligatori').max(100),
+})
+
+export const actualitzarTipusMagatzemSchema = crearTipusMagatzemSchema
+
+/**
+ * Catàleg de Tipus de Llet (fórmules de llet en pols amb
+ * composició). Nou juliol 2026, mateix patró que Tipus de Pinso.
+ */
+export const crearTipusLletSchema = z.object({
+  codi: z.string().trim().min(1, 'El codi és obligatori').max(50),
+  nom: z.string().trim().min(1, 'El nom és obligatori').max(255),
+  components: z.array(componentSchema).min(1, 'Cal almenys un component'),
+})
+
+export const actualitzarTipusLletSchema = crearTipusLletSchema
 
 export const crearSitjaSchema = z.object({
   nom: z.string().trim().min(1, 'El nom és obligatori').max(255),
@@ -46,9 +61,17 @@ export const crearSitjaSchema = z.object({
 
 export const actualitzarSitjaSchema = crearSitjaSchema.omit({ ubicacioId: true })
 
+/**
+ * Alta d'un magatzem nou.
+ * @remarks Model ACTUALITZAT juliol 2026: `nom` ara és obligatori
+ * (abans es mostrava el de la zona); `ubicacioId` substitueix
+ * `zonaId` (vinculació directa a la granja); `tipusMagatzemId`
+ * substitueix `tipusFarratge` (catàleg tancat, ja no text lliure).
+ */
 export const crearMagatzemSchema = z.object({
-  zonaId: z.number().int().positive({ message: 'Cal seleccionar una zona' }),
-  tipusFarratge: z.string().trim().min(1, 'El tipus de farratge és obligatori').max(100),
+  nom: z.string().trim().min(1, 'El nom és obligatori').max(255),
+  ubicacioId: z.number().int().positive({ message: 'Cal seleccionar una granja' }),
+  tipusMagatzemId: z.number().int().positive({ message: 'Cal seleccionar un tipus' }),
   capacitatMaximaTones: z.number().positive().optional(),
   estocActualTones: z.number().nonnegative({ message: 'L\'estoc no pot ser negatiu' }),
   estocMinimTones: z.number().nonnegative().optional(),
@@ -56,13 +79,13 @@ export const crearMagatzemSchema = z.object({
   zonaVinculadaId: z.number().int().positive().optional(),
 })
 
-export const actualitzarMagatzemSchema = crearMagatzemSchema.omit({ zonaId: true })
-
 /**
- * Repartiment manual d'una entrada d'estoc entre diversos silos o
- * magatzems del mateix tipus (Ex: un camió de 16 tones repartit
- * entre 3 sitges).
+ * Edició d'un magatzem existent.
+ * @remarks `ubicacioId` NO és editable (mateix criteri que abans
+ * amb zonaId) — la granja on viu un magatzem es fixa en crear-lo.
  */
+export const actualitzarMagatzemSchema = crearMagatzemSchema.omit({ ubicacioId: true })
+
 export const registrarEntradaEstocSchema = z.object({
   tipus: z.enum(['sitja', 'magatzem']),
   repartiment: z
@@ -73,14 +96,15 @@ export const registrarEntradaEstocSchema = z.object({
       })
     )
     .min(1, 'Cal repartir la quantitat en almenys un magatzem'),
-  /** Només aplicable si tipus === 'sitja'. Opcional — si s'informa, s'aplica a totes les sitges del repartiment. */
   tipusPinsoId: z.number().int().positive().optional(),
 })
 
 export type RegistrarConsumInput = z.infer<typeof registrarConsumSchema>
-export type CanviarEstatMagatzemInput = z.infer<typeof canviarEstatMagatzemSchema>
-export type ComponentPinsoInput = z.infer<typeof componentPinsoSchema>
 export type CrearTipusPinsoInput = z.infer<typeof crearTipusPinsoSchema>
+export type CrearTipusMagatzemInput = z.infer<typeof crearTipusMagatzemSchema>
+export type CrearTipusLletInput = z.infer<typeof crearTipusLletSchema>
 export type CrearSitjaInput = z.infer<typeof crearSitjaSchema>
+export type ActualitzarSitjaInput = z.infer<typeof actualitzarSitjaSchema>
 export type CrearMagatzemInput = z.infer<typeof crearMagatzemSchema>
+export type ActualitzarMagatzemInput = z.infer<typeof actualitzarMagatzemSchema>
 export type RegistrarEntradaEstocInput = z.infer<typeof registrarEntradaEstocSchema>

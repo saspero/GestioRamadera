@@ -6,7 +6,7 @@ import { actualitzarMagatzemSchema } from '@/lib/validators/logistica'
 /**
  * PATCH /api/logistica/magatzems/[id]
  *
- * Actualitza un magatzem de farratge existent (la zona no es pot canviar).
+ * Actualitza un magatzem existent (la granja no es pot canviar).
  *
  * @remarks Control d'accés: Admin i Treballador.
  * @remarks Multitenancy: delega a actualitzarMagatzem, aïllada via

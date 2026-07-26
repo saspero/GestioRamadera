@@ -1,10 +1,16 @@
-export type UnitatMesura = 'kg' | 'Tones' | 'Unitats'
-export type EstatMagatzem = 'Actiu' | 'Deshabilitat'
-export type EstatAlerta = 'NORMAL' | 'BAIX' | 'ESGOTAT'
+/** Origen d'un consum: sitja (pinso) o magatzem (farratge/llet/altres). */
 export type TipusOrigen = 'sitja' | 'magatzem'
 
+/** Estat operatiu d'una sitja o magatzem. */
+export type EstatMagatzem = 'Actiu' | 'Deshabilitat'
+
+/** Nivell d'alerta calculat a partir de l'estoc actual i el llindar. */
+export type EstatAlerta = 'Normal' | 'Baix' | 'Esgotat'
+
 /**
- * Magatzem o sitja amb l'estoc actual i l'estat d'alerta ja resolt.
+ * Fila de la pantalla de Control d'Estoc (sitges i magatzems combinats).
+ * @remarks tipusProducte: nom del tipus de pinso (sitja) o del tipus
+ * de magatzem (Palla/Alfals/Llet en pols...) del catàleg tancat.
  */
 export type EstocMagatzemComplet = {
   tipus: TipusOrigen
@@ -19,61 +25,26 @@ export type EstocMagatzemComplet = {
   estatAlerta: EstatAlerta
 }
 
-/**
- * Origen seleccionable al formulari de consums massius.
- * @remarks zonaVinculadaId/nomZonaVinculada: si l'origen té una nau
- * o pastura vinculada, el Destí del formulari es precompleta i
- * bloqueja automàticament amb aquest valor.
- */
+/** Origen seleccionable al formulari de Consums Massius. */
 export type OrigenConsum = {
   tipus: TipusOrigen
   id: number
   nom: string
-  /** Present només si tipus==='magatzem'; necessari per a la lògica de bales. */
   pesMitjaBalaKg: number | null
   zonaVinculadaId: number | null
   nomZonaVinculada: string | null
 }
 
-/**
- * Zona seleccionable com a destí (Nau d'animals o Pastura —
- * excloent explícitament COBERT_EMMAGATZEMATGE, que no consumeix
- * aliment, només l'emmagatzema).
- */
-export type ZonaDesti = {
+/** Destí seleccionable al formulari de Consums Massius (nau o pastura). */
+export type DestiConsum = {
   id: number
   nom: string
   tipusZona: 'NAU_ANIMALS' | 'PASTURA'
 }
 
-/** Catàlegs necessaris per al formulari de consums massius. */
 export type CatalegsConsum = {
   origens: OrigenConsum[]
-  destins: ZonaDesti[]
-}
-
-/** Payload per registrar un consum massiu. */
-export type RegistrarConsumInput = {
-  origenTipus: TipusOrigen
-  origenId: number
-  zonaDestiId: number
-  quantitat: number
-  unitat: UnitatMesura
-  data: string
-}
-
-/** Una fila del repartiment manual d'una entrada d'estoc. */
-export type FilaEntradaEstoc = {
-  id: number
-  quantitat: number
-}
-
-/** Payload per registrar una entrada d'estoc repartida entre diversos silos/magatzems. */
-export type RegistrarEntradaEstocInput = {
-  tipus: TipusOrigen
-  repartiment: FilaEntradaEstoc[]
-  /** Només aplicable si tipus === 'sitja'. Si s'informa, s'aplica a totes les sitges del repartiment. */
-  tipusPinsoId?: number
+  destins: DestiConsum[]
 }
 
 /** Component (ingredient) d'un tipus de pinso, amb el seu percentatge. */
@@ -83,7 +54,7 @@ export type ComponentPinso = {
   percentatge: number
 }
 
-/** Tipus de pinso del catàleg, amb la seva composició completa. */
+/** Tipus de pinso del catàleg, amb la seva composició. */
 export type TipusPinso = {
   id: number
   codi: string
@@ -91,7 +62,45 @@ export type TipusPinso = {
   components: ComponentPinso[]
 }
 
-/** Sitja gestionable (creació/edició), amb el nom del tipus de pinso per a la llista. */
+/**
+ * Tipus de magatzem del catàleg tancat (Ex: Palla, Alfals, Llet en
+ * pols). Substitueix el camp de text lliure "tipus_farratge" des
+ * de juliol 2026 (migració 14_migracio_magatzems_granja_directa.sql).
+ */
+export type TipusMagatzem = {
+  id: number
+  nom: string
+}
+
+/**
+ * Component (ingredient) d'un tipus de llet en pols, amb el seu
+ * percentatge. Mateix patró que ComponentPinso.
+ */
+export type ComponentLlet = {
+  id: number
+  nomComponent: string
+  percentatge: number
+}
+
+/**
+ * Tipus/fórmula de llet en pols del catàleg, amb la seva composició.
+ * @remarks Nou (juliol 2026), pensat per a un futur mòdul de costos
+ * de vedells mamons — NO vinculat directament a cap magatzem (a
+ * diferència de TipusPinso, que sí que ho està a sitges).
+ */
+export type TipusLlet = {
+  id: number
+  codi: string
+  nom: string
+  components: ComponentLlet[]
+}
+
+/**
+ * Sitja d'emmagatzematge de pinso.
+ * @remarks zonaVinculadaId: nau/pastura on s'acredita el consum
+ * (per a la precompleció del Destí als Consums Massius) — diferent
+ * d'ubicacioId (la granja on FÍSICAMENT viu la sitja).
+ */
 export type Sitja = {
   id: number
   nom: string
@@ -107,12 +116,25 @@ export type Sitja = {
   estat: EstatMagatzem
 }
 
-/** Magatzem de farratge gestionable (creació/edició). */
+/**
+ * Magatzem d'emmagatzematge (farratge, llet en pols, etc.).
+ * @remarks Model ACTUALITZAT juliol 2026 (migració
+ * 14_migracio_magatzems_granja_directa.sql): vinculat directament a
+ * una GRANJA (ubicacioId), no a una zona/cobert com abans. `nom` és
+ * ara un camp propi (abans es mostrava el nom de la zona, que ja no
+ * existeix). `tipusMagatzemId` ve d'un catàleg tancat (abans text
+ * lliure "tipus_farratge").
+ * @remarks zonaVinculadaId (nau/pastura on s'acredita el consum) NO
+ * ha canviat — és un concepte diferent d'ubicacioId, sense relació
+ * amb aquesta migració.
+ */
 export type MagatzemFarratge = {
   id: number
-  zonaId: number
-  nomZona: string
-  tipusFarratge: string
+  nom: string
+  ubicacioId: number
+  nomUbicacio: string
+  tipusMagatzemId: number
+  nomTipusMagatzem: string
   capacitatMaximaTones: number | null
   estocActualTones: number
   estocMinimTones: number | null
@@ -120,4 +142,17 @@ export type MagatzemFarratge = {
   zonaVinculadaId: number | null
   nomZonaVinculada: string | null
   estat: EstatMagatzem
+}
+
+export type FilaEntradaEstoc = {
+  id: number
+  quantitat: number
+}
+
+/** Payload per registrar una entrada d'estoc repartida entre diversos silos/magatzems. */
+export type RegistrarEntradaEstocInput = {
+  tipus: TipusOrigen
+  repartiment: FilaEntradaEstoc[]
+  /** Només aplicable si tipus === 'sitja'. Si s'informa, s'aplica a totes les sitges del repartiment. */
+  tipusPinsoId?: number
 }

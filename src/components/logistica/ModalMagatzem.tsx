@@ -1,77 +1,96 @@
 'use client'
 
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Modal } from '@/components/ui/Modal'
 import { ModalAccions } from '@/components/ui/ModalAccions'
 import { queryKeys } from '@/lib/query/queryKeys'
 import { toastExit, toastError } from '@/lib/toast/toastHelpers'
-import type { MagatzemFarratge } from '@/types/logistica'
-import type { UbicacioAmbJerarquia } from '@/types/infraestructura'
+import type { MagatzemFarratge, TipusMagatzem } from '@/types/logistica'
+import type { Ubicacio, ZonaInfraestructura } from '@/types/infraestructura'
 
 type ModalMagatzemProps = {
-  /** Si s'informa, el modal edita aquest magatzem; si no, en crea un de nou. */
   magatzemExistent?: MagatzemFarratge
+  ubicacions: (Ubicacio & { zones: ZonaInfraestructura[] })[]
   onTancar: () => void
   onSalvat: () => void
 }
 
 /**
- * Modal de creació/edició d'un magatzem de farratge.
+ * Modal de creació/edició d'un magatzem.
  *
- * @param props.magatzemExistent - Si es passa, el formulari s'omple
- * amb les seves dades i actua en mode edició (la zona no es pot canviar)
- * @param props.onTancar - Callback per tancar el modal sense desar
+ * @param props.magatzemExistent - Si es passa, actua en mode edició
+ * (la granja no es pot canviar)
+ * @param props.ubicacions - Jerarquia de granges/zones ja carregada,
+ * per als desplegables de Granja i Nau vinculada
+ * @param props.onTancar - Callback per tancar sense desar
  * @param props.onSalvat - Callback en confirmar amb èxit
  * @returns Modal amb el formulari del magatzem
  *
- * @remarks El desplegable de zona només mostra les de tipus
- * COBERT_EMMAGATZEMATGE (reutilitzant queryKeys.infraestructura.all)
- * — evita l'error 422 de l'endpoint la majoria de vegades, tot i que
- * la BD el segueix validant com a defensa real.
- * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Model ACTUALITZAT juliol 2026 (migració
+ * 14_migracio_magatzems_granja_directa.sql, decisió confirmada amb
+ * l'usuari): un magatzem ja NO viu dins d'una zona/cobert — es
+ * vincula directament a una GRANJA (`ubicacioId`). `nom` és ara un
+ * camp propi obligatori (abans es mostrava el nom de la zona, que
+ * ja no existeix). El tipus ve d'un catàleg tancat
+ * (`tipusMagatzemId` — Palla, Alfals, Llet en pols...), no de text
+ * lliure.
+ * @remarks `zonaVinculadaId` (nau/pastura on s'acredita el consum,
+ * per a la precompleció del Destí als Consums Massius) és un
+ * concepte DIFERENT d'`ubicacioId` i es manté sense canvis.
+ * @remarks Control d'accés: només es munta des de pantalles ja
+ * protegides per a Admin/Treballador.
  */
-export function ModalMagatzem({ magatzemExistent, onTancar, onSalvat }: ModalMagatzemProps) {
+export function ModalMagatzem({ magatzemExistent, ubicacions, onTancar, onSalvat }: ModalMagatzemProps) {
   const queryClient = useQueryClient()
 
-  const { data: ubicacions = [] } = useQuery<UbicacioAmbJerarquia[]>({
-    queryKey: queryKeys.infraestructura.all,
-    queryFn: () => fetch('/api/infraestructura').then((res) => res.json()).then((j) => j.ubicacions),
+  const { data: tipusMagatzem = [] } = useQuery<TipusMagatzem[]>({
+    queryKey: queryKeys.logistica.tipusMagatzem,
+    queryFn: () => fetch('/api/logistica/tipus-magatzem').then((res) => res.json()).then((j) => j.tipusMagatzem),
   })
-  const zonesCoberts = ubicacions.flatMap((u) =>
-    u.zones
-      .filter((z) => z.tipusZona === 'COBERT_EMMAGATZEMATGE')
-      .map((z) => ({ ...z, nomUbicacio: u.nom }))
-  )
+
   const zonesConsum = ubicacions.flatMap((u) =>
     u.zones
       .filter((z) => z.tipusZona === 'NAU_ANIMALS' || z.tipusZona === 'PASTURA')
       .map((z) => ({ ...z, nomUbicacio: u.nom }))
   )
 
-  const [zonaId, setZonaId] = useState<number | ''>(magatzemExistent?.zonaId ?? '')
-  const [zonaVinculadaId, setZonaVinculadaId] = useState<number | ''>(magatzemExistent?.zonaVinculadaId ?? '')
-  const [tipusFarratge, setTipusFarratge] = useState(magatzemExistent?.tipusFarratge ?? '')
+  const [nom, setNom] = useState(magatzemExistent?.nom ?? '')
+  const [ubicacioId, setUbicacioId] = useState<number | ''>(magatzemExistent?.ubicacioId ?? '')
+  const [tipusMagatzemId, setTipusMagatzemId] = useState<number | ''>(magatzemExistent?.tipusMagatzemId ?? '')
   const [capacitatMaximaTones, setCapacitatMaximaTones] = useState(
-    magatzemExistent?.capacitatMaximaTones != null ? String(magatzemExistent.capacitatMaximaTones) : ''
+    magatzemExistent?.capacitatMaximaTones !== null && magatzemExistent?.capacitatMaximaTones !== undefined
+      ? String(magatzemExistent.capacitatMaximaTones)
+      : ''
   )
   const [estocActualTones, setEstocActualTones] = useState(
     magatzemExistent ? String(magatzemExistent.estocActualTones) : '0'
   )
   const [estocMinimTones, setEstocMinimTones] = useState(
-    magatzemExistent?.estocMinimTones != null ? String(magatzemExistent.estocMinimTones) : ''
+    magatzemExistent?.estocMinimTones !== null && magatzemExistent?.estocMinimTones !== undefined
+      ? String(magatzemExistent.estocMinimTones)
+      : ''
   )
   const [pesMitjaBalaKg, setPesMitjaBalaKg] = useState(
-    magatzemExistent?.pesMitjaBalaKg != null ? String(magatzemExistent.pesMitjaBalaKg) : ''
+    magatzemExistent?.pesMitjaBalaKg !== null && magatzemExistent?.pesMitjaBalaKg !== undefined
+      ? String(magatzemExistent.pesMitjaBalaKg)
+      : ''
+  )
+  const [zonaVinculadaId, setZonaVinculadaId] = useState<number | ''>(
+    magatzemExistent?.zonaVinculadaId ?? ''
   )
 
   const potConfirmar =
-    tipusFarratge.trim() !== '' && (magatzemExistent || zonaId !== '') && estocActualTones.trim() !== ''
+    nom.trim() !== '' &&
+    (magatzemExistent || ubicacioId !== '') &&
+    tipusMagatzemId !== '' &&
+    estocActualTones.trim() !== ''
 
   const mutacio = useMutation({
     mutationFn: async () => {
       const bodyComu = {
-        tipusFarratge: tipusFarratge.trim(),
+        nom: nom.trim(),
+        tipusMagatzemId: Number(tipusMagatzemId),
         capacitatMaximaTones: capacitatMaximaTones.trim() ? Number(capacitatMaximaTones) : undefined,
         estocActualTones: Number(estocActualTones),
         estocMinimTones: estocMinimTones.trim() ? Number(estocMinimTones) : undefined,
@@ -81,7 +100,7 @@ export function ModalMagatzem({ magatzemExistent, onTancar, onSalvat }: ModalMag
       const url = magatzemExistent
         ? `/api/logistica/magatzems/${magatzemExistent.id}`
         : '/api/logistica/magatzems'
-      const body = magatzemExistent ? bodyComu : { ...bodyComu, zonaId: Number(zonaId) }
+      const body = magatzemExistent ? bodyComu : { ...bodyComu, ubicacioId: Number(ubicacioId) }
       const res = await fetch(url, {
         method: magatzemExistent ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -105,7 +124,7 @@ export function ModalMagatzem({ magatzemExistent, onTancar, onSalvat }: ModalMag
     <ModalAccions
       onCancelar={onTancar}
       onConfirmar={() => mutacio.mutate()}
-      textConfirmar="Desar"
+      textConfirmar={magatzemExistent ? 'Desar' : 'Crear magatzem'}
       enviant={mutacio.isPending}
       disabled={!potConfirmar}
     />
@@ -120,40 +139,55 @@ export function ModalMagatzem({ magatzemExistent, onTancar, onSalvat }: ModalMag
         }}
         className="space-y-4"
       >
-        {!magatzemExistent && (
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Cobert d&apos;emmagatzematge *</label>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Nom *</label>
+          <input
+            type="text"
+            value={nom}
+            onChange={(e) => setNom(e.target.value)}
+            required
+            autoFocus
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+            disabled={mutacio.isPending}
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Granja *</label>
+          {magatzemExistent ? (
+            <p className="w-full px-3 py-2 bg-gray-50 rounded-lg text-base text-gray-700">
+              {magatzemExistent.nomUbicacio}
+            </p>
+          ) : (
             <select
-              value={zonaId}
-              onChange={(e) => setZonaId(e.target.value ? Number(e.target.value) : '')}
+              value={ubicacioId}
+              onChange={(e) => setUbicacioId(e.target.value ? Number(e.target.value) : '')}
               required
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
               disabled={mutacio.isPending}
             >
-              <option value="">Selecciona un cobert</option>
-              {zonesCoberts.map((z) => (
-                <option key={z.id} value={z.id}>{z.nomUbicacio} — {z.nom}</option>
+              <option value="">Selecciona una granja</option>
+              {ubicacions.map((u) => (
+                <option key={u.id} value={u.id}>{u.nom}</option>
               ))}
             </select>
-            {zonesCoberts.length === 0 && (
-              <p className="text-xs text-amber-700 mt-1">
-                No hi ha cap zona de tipus &quot;Cobert d&apos;emmagatzematge&quot; creada. Crea&apos;n una primer a Granja/Corts.
-              </p>
-            )}
-          </div>
-        )}
+          )}
+        </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Tipus de farratge *</label>
-          <input
-            type="text"
-            value={tipusFarratge}
-            onChange={(e) => setTipusFarratge(e.target.value)}
-            placeholder="Palla, Alfals..."
+          <label className="block text-sm font-medium text-gray-700 mb-1">Tipus *</label>
+          <select
+            value={tipusMagatzemId}
+            onChange={(e) => setTipusMagatzemId(e.target.value ? Number(e.target.value) : '')}
             required
             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
             disabled={mutacio.isPending}
-          />
+          >
+            <option value="">Selecciona un tipus</option>
+            {tipusMagatzem.map((t) => (
+              <option key={t.id} value={t.id}>{t.nom}</option>
+            ))}
+          </select>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -176,7 +210,6 @@ export function ModalMagatzem({ magatzemExistent, onTancar, onSalvat }: ModalMag
               step="0.001"
               value={capacitatMaximaTones}
               onChange={(e) => setCapacitatMaximaTones(e.target.value)}
-              placeholder="Opcional"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
               disabled={mutacio.isPending}
             />
@@ -191,7 +224,7 @@ export function ModalMagatzem({ magatzemExistent, onTancar, onSalvat }: ModalMag
               step="0.001"
               value={estocMinimTones}
               onChange={(e) => setEstocMinimTones(e.target.value)}
-              placeholder="Opcional"
+              placeholder="Global si buit"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
               disabled={mutacio.isPending}
             />
@@ -203,7 +236,7 @@ export function ModalMagatzem({ magatzemExistent, onTancar, onSalvat }: ModalMag
               step="0.01"
               value={pesMitjaBalaKg}
               onChange={(e) => setPesMitjaBalaKg(e.target.value)}
-              placeholder="Necessari per a consums en bales"
+              placeholder="Opcional"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
               disabled={mutacio.isPending}
             />

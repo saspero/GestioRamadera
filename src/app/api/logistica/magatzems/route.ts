@@ -7,7 +7,7 @@ import { crearMagatzemSchema } from '@/lib/validators/logistica'
 /**
  * GET /api/logistica/magatzems
  *
- * Retorna tots els magatzems de farratge del tenant.
+ * Retorna tots els magatzems amb el nom de la seva granja i tipus.
  *
  * @remarks Control d'accés: Admin i Treballador.
  * @remarks Multitenancy: delega a getMagatzems, aïllada via
@@ -39,10 +39,13 @@ export async function GET(request: NextRequest) {
 /**
  * POST /api/logistica/magatzems
  *
- * Crea un magatzem de farratge nou, dins d'una zona COBERT_EMMAGATZEMATGE.
+ * Crea un magatzem nou, vinculat directament a una granja.
  *
- * @remarks La BD rebutja la inserció (trigger existent) si la zona
- * no és del tipus correcte — interceptat aquí i traduït a 422.
+ * @remarks Model ACTUALITZAT juliol 2026 (migració
+ * 14_migracio_magatzems_granja_directa.sql): ja no cal cap zona de
+ * tipus COBERT_EMMAGATZEMATGE pel mig — l'única validació de zona
+ * que pot fallar ara és la de `zonaVinculadaId` (ha de ser
+ * NAU_ANIMALS o PASTURA, trigger trg_magatzems_zona_vinculada).
  * @remarks Control d'accés: Admin i Treballador.
  * @remarks Multitenancy: delega a crearMagatzem, aïllada via
  * queryTenant/search_path.
@@ -76,14 +79,6 @@ export async function POST(request: NextRequest) {
     try {
       resultat = await crearMagatzem(ctx, parsed.data)
     } catch (dbError) {
-      const esErrorDeZona =
-        dbError instanceof Error && dbError.message.includes('COBERT_EMMAGATZEMATGE')
-      if (esErrorDeZona) {
-        return NextResponse.json(
-          { error: 'La zona seleccionada no és un cobert d\'emmagatzematge' },
-          { status: 422 }
-        )
-      }
       const esZonaVinculadaInvalida =
         dbError instanceof Error && dbError.message.includes('zona vinculada ha de ser una nau')
       if (esZonaVinculadaInvalida) {

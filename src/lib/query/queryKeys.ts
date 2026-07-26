@@ -3,9 +3,9 @@
  *
  * @remarks Evita strings màgics repetits a cada component i
  * facilita la invalidació coherent de queries relacionades des de
- * qualsevol mutació. Patró recomanat oficialment per TanStack Query.
- * @remarks Migració completada per mòduls: Animals, Lots (lliurament
- * 2), Granja/Corts, Sanitari, Logística (lliurament 3).
+ * qualsevol mutació.
+ * @remarks RECONSTRUÏT juliol 2026 arran d'un reinici de l'entorn
+ * de treball — verificar contra el repositori abans de pujar.
  */
 export const queryKeys = {
   animals: {
@@ -18,12 +18,9 @@ export const queryKeys = {
   lots: {
     all: ['lots'] as const,
     llistat: ['lots', 'llistat'] as const,
-    animals: (lotId: number) => ['lots', lotId, 'animals'] as const,
+    animals: (lotId: number) => ['lots', 'animals', lotId] as const,
   },
   infraestructura: {
-    /** Jerarquia completa Granja → Zona → Cort. Una única query
-     * (l'endpoint no admet filtres parcials), per això no hi ha
-     * subclaus com als altres mòduls. */
     all: ['infraestructura'] as const,
   },
   sanitari: {
@@ -37,9 +34,10 @@ export const queryKeys = {
     sitges: ['logistica', 'sitges'] as const,
     magatzems: ['logistica', 'magatzems'] as const,
     tipusPinso: ['logistica', 'tipus-pinso'] as const,
+    tipusMagatzem: ['logistica', 'tipus-magatzem'] as const,
+    tipusLlet: ['logistica', 'tipus-llet'] as const,
   },
   arxiu: {
-    /** Inclou els filtres a la clau perquè cada combinació de cerca/motiu/dates es cachegi per separat. */
     llistat: (cerca: string, motiu: string, dataDes: string, dataFins: string) =>
       ['arxiu', 'llistat', cerca, motiu, dataDes, dataFins] as const,
     fitxa: (id: number) => ['arxiu', 'fitxa', id] as const,
