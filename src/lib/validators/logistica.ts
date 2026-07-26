@@ -10,6 +10,7 @@ export const registrarConsumSchema = z.object({
 })
 
 export const canviarEstatMagatzemSchema = z.object({
+  tipus: z.enum(['sitja', 'magatzem']),
   estat: z.enum(['Actiu', 'Deshabilitat']),
 })
 
