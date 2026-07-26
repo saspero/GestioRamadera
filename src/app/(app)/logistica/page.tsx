@@ -259,7 +259,6 @@ export default function MagatzemsPage() {
         <TaulaTipusPinso
           tipusPinso={tipusPinso}
           carregant={carregantTipusPinso}
-          potGestionar={potGestionar}
           onEditar={(t) => setModalTipusPinso({ existent: t })}
         />
       )}
