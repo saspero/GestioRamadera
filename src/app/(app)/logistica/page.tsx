@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { TaulaEstoc } from '@/components/logistica/TaulaEstoc'
 import { ModalConsumMassiu } from '@/components/logistica/ModalConsumMassiu'
 import { ModalSitja } from '@/components/logistica/ModalSitja'
@@ -18,6 +18,7 @@ import { TaulaTipusLlet } from '@/components/logistica/TaulaTipusLlet'
 import { useInfraestructura } from '@/hooks/useInfraestructura'
 import { useSessio } from '@/lib/session/SessioContext'
 import { queryKeys } from '@/lib/query/queryKeys'
+import { toastExit, toastError } from '@/lib/toast/toastHelpers'
 import type {
   EstocMagatzemComplet,
   Sitja,
@@ -54,8 +55,30 @@ export default function MagatzemsPage() {
   const { rol } = useSessio()
   const potGestionar = rol === 'Admin' || rol === 'Treballador'
   const { ubicacions } = useInfraestructura()
+  const queryClient = useQueryClient()
 
   const [vista, setVista] = useState<Vista>('estoc')
+
+  const mutacioCanviarEstat = useMutation({
+    mutationFn: async (item: EstocMagatzemComplet) => {
+      const nouEstat = item.estat === 'Actiu' ? 'Deshabilitat' : 'Actiu'
+      const res = await fetch(`/api/logistica/estoc/${item.tipus}/${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ estat: nouEstat }),
+      })
+      if (!res.ok) {
+        const json = await res.json()
+        throw new Error(json.error ?? 'Error en canviar l\'estat')
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.estoc })
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.catalegs })
+      toastExit('Estat actualitzat')
+    },
+    onError: (err) => toastError(err, 'Error en canviar l\'estat'),
+  })
 
   const [modalConsumObert, setModalConsumObert] = useState(false)
   const [modalEntradaObert, setModalEntradaObert] = useState(false)
@@ -214,7 +237,12 @@ export default function MagatzemsPage() {
       </div>
 
       {vista === 'estoc' && (
-        <TaulaEstoc estoc={estoc} carregant={carregantEstoc} potEditar={rol === 'Admin'} />
+        <TaulaEstoc
+          estoc={estoc}
+          carregant={carregantEstoc}
+          potGestionar={rol === 'Admin'}
+          onCanviarEstat={(item) => mutacioCanviarEstat.mutate(item)}
+        />
       )}
 
       {vista === 'magatzems' && (
