@@ -39,6 +39,11 @@ type FilaRepartiment = { id: number | ''; quantitat: string }
  * TOTES les sitges de l'entrada alhora (no un per sitja) — abans no
  * hi havia manera d'assignar el tipus de pinso des d'aquest
  * formulari.
+ * @remarks Etiqueta de magatzems (fix juliol 2026): després de la
+ * migració 14_migracio_magatzems_granja_directa.sql, els camps
+ * `tipusFarratge` i `nomZona` ja no existeixen a MagatzemFarratge.
+ * L'etiqueta usa ara `nom` — `nomUbicacio`, en simetria amb les
+ * sitges.
  * @remarks Control d'accés: només es munta des de pantalles ja
  * protegides per a Admin/Treballador.
  */
@@ -64,7 +69,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
   const opcions =
     tipus === 'sitja'
       ? sitges.map((s) => ({ id: s.id, etiqueta: `${s.nom} — ${s.nomUbicacio}` }))
-      : magatzems.map((m) => ({ id: m.id, etiqueta: `${m.tipusFarratge} — ${m.nomZona}` }))
+      : magatzems.map((m) => ({ id: m.id, etiqueta: `${m.nom} — ${m.nomUbicacio}` }))
 
   function handleTipusChange(nouTipus: TipusOrigen) {
     setTipus(nouTipus)
