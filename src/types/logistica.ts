@@ -1,6 +1,9 @@
 /** Origen d'un consum: sitja (pinso) o magatzem (farratge/llet/altres). */
 export type TipusOrigen = 'sitja' | 'magatzem'
 
+/** Unitat de mesura d'un consum massiu. */
+export type UnitatMesura = 'kg' | 'Tones' | 'Unitats'
+
 /** Estat operatiu d'una sitja o magatzem. */
 export type EstatMagatzem = 'Actiu' | 'Deshabilitat'
 
