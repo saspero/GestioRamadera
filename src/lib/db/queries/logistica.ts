@@ -1,6 +1,7 @@
 import { queryTenant, type TenantContext } from '../client'
 import type {
   EstocMagatzemComplet,
+  EstatAlerta,
   CatalegsConsum,
   TipusPinso,
   TipusMagatzem,
@@ -26,6 +27,10 @@ import { calcularQuantitatEnTones } from '@/lib/logistica/logistica-calculs'
  * l'ORDER BY amb expressions està embolicat en una subconsulta —
  * PostgreSQL no permet expressions a l'ORDER BY directament sobre
  * un UNION ALL.
+ * @remarks FIX (juliol 2026): els CASE d'`estatAlerta` emeten
+ * directament la grafia del domini (`Normal`/`Baix`/`Esgotat`),
+ * coherent amb el tipus `EstatAlerta`. Abans emetien majúscules
+ * (`NORMAL`/`BAIX`/`ESGOTAT`) i trencaven el type-check.
  * @remarks Control d'accés: Admin i Treballador (lectura), Veterinari
  * sense accés.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
@@ -41,7 +46,7 @@ export async function getEstocComplet(ctx: TenantContext): Promise<EstocMagatzem
     capacitat: string | null
     estocMinimEfectiu: string
     estat: 'Actiu' | 'Deshabilitat'
-    estatAlerta: 'NORMAL' | 'BAIX' | 'ESGOTAT'
+    estatAlerta: EstatAlerta
   }>(
     ctx,
     `SELECT * FROM (
@@ -56,9 +61,9 @@ export async function getEstocComplet(ctx: TenantContext): Promise<EstocMagatzem
          COALESCE(s.estoc_minim_kg, cg.estoc_minim_default_kg) AS "estocMinimEfectiu",
          s.estat,
          CASE
-           WHEN s.estoc_actual_kg = 0 THEN 'ESGOTAT'
-           WHEN s.estoc_actual_kg <= COALESCE(s.estoc_minim_kg, cg.estoc_minim_default_kg) THEN 'BAIX'
-           ELSE 'NORMAL'
+           WHEN s.estoc_actual_kg = 0 THEN 'Esgotat'
+           WHEN s.estoc_actual_kg <= COALESCE(s.estoc_minim_kg, cg.estoc_minim_default_kg) THEN 'Baix'
+           ELSE 'Normal'
          END AS "estatAlerta"
        FROM sitges s
        LEFT JOIN tipus_pinso_cataleg tp ON tp.id = s.tipus_pinso_id
@@ -77,15 +82,15 @@ export async function getEstocComplet(ctx: TenantContext): Promise<EstocMagatzem
          COALESCE(mf.estoc_minim_tones, cg.estoc_minim_default_tones) AS "estocMinimEfectiu",
          mf.estat,
          CASE
-           WHEN mf.estoc_actual_tones = 0 THEN 'ESGOTAT'
-           WHEN mf.estoc_actual_tones <= COALESCE(mf.estoc_minim_tones, cg.estoc_minim_default_tones) THEN 'BAIX'
-           ELSE 'NORMAL'
+           WHEN mf.estoc_actual_tones = 0 THEN 'Esgotat'
+           WHEN mf.estoc_actual_tones <= COALESCE(mf.estoc_minim_tones, cg.estoc_minim_default_tones) THEN 'Baix'
+           ELSE 'Normal'
          END AS "estatAlerta"
        FROM magatzems_farratge mf
        LEFT JOIN tipus_magatzem_cataleg tm ON tm.id = mf.tipus_magatzem_id
        CROSS JOIN configuracio_general cg
      ) combined
-     ORDER BY "estatAlerta" = 'ESGOTAT' DESC, "estatAlerta" = 'BAIX' DESC, nom`
+     ORDER BY "estatAlerta" = 'Esgotat' DESC, "estatAlerta" = 'Baix' DESC, nom`
   )
   return rows.map((r) => ({
     ...r,
