@@ -3,15 +3,15 @@ import { formatNumber } from '@/lib/format'
 import type { EstocMagatzemBlock } from '@/types/dashboard'
 
 const COLORS_ALERTA: Record<EstocMagatzemBlock['estatAlerta'], string> = {
-  NORMAL: 'bg-green-100 text-green-700',
-  BAIX: 'bg-yellow-100 text-yellow-700',
-  ESGOTAT: 'bg-red-100 text-red-700',
+  Normal: 'bg-green-100 text-green-700',
+  Baix: 'bg-yellow-100 text-yellow-700',
+  Esgotat: 'bg-red-100 text-red-700',
 }
 
 const ETIQUETES_ALERTA: Record<EstocMagatzemBlock['estatAlerta'], string> = {
-  NORMAL: 'Normal',
-  BAIX: 'Estoc baix',
-  ESGOTAT: 'Esgotat',
+  Normal: 'Normal',
+  Baix: 'Estoc baix',
+  Esgotat: 'Esgotat',
 }
 
 /**

@@ -26,7 +26,7 @@ export function AlertesEstocCard({ dades }: { dades: AlertaEstocBlock[] }) {
         {dades.map((m) => (
           <li key={`${m.tipus}-${m.id}`} className="text-sm text-red-800">
             <strong>{m.nom}</strong>
-            {m.estatAlerta === 'ESGOTAT'
+            {m.estatAlerta === 'Esgotat'
               ? ' — estoc esgotat'
               : ` — estoc baix (${formatNumber(m.estocActual, m.unitat === 'tones' ? 2 : 0)} ${m.unitat})`}
           </li>

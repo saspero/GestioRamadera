@@ -7,6 +7,7 @@ import type {
   BaixaRecentBlock,
   DistribucioSalutBlock,
 } from '@/types/dashboard'
+import type { EstatAlerta } from '@/types/logistica'
 
 /**
  * Compta el total d'animals actius a l'explotació.
@@ -127,9 +128,17 @@ export async function getLotsActius(ctx: TenantContext): Promise<LotActiuBlock[]
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @returns Array amb l'estoc i l'estat d'alerta de cada magatzem/sitja
  *
- * @remarks Reutilitza la vista v_estoc_magatzems (definida a
- * database/02_schema_tenant_template.sql), que ja aplica el llindar
- * d'alerta específic o el global de configuracio_general.
+ * @remarks Reutilitza la vista v_estoc_magatzems (recreada a
+ * database/14_migracio_magatzems_granja_directa_v3.sql), que ja
+ * aplica el llindar d'alerta específic o el global de
+ * configuracio_general.
+ * @remarks FIX (agost 2026): la vista emet `estat_alerta` amb la
+ * grafia del domini (`Normal`/`Baix`/`Esgotat`, tipus `EstatAlerta`).
+ * Aquest fitxer i els components que en consumeixen el resultat
+ * (EstocMagatzemsList, AlertesEstocCard) declaraven abans majúscules
+ * (`NORMAL`/`BAIX`/`ESGOTAT`), que mai coincidien amb el valor real
+ * → el filtre d'alertes marcava TOTS els magatzems com a alerta i els
+ * badges quedaven sense color/etiqueta, sense petar el build.
  * @remarks Control d'accés: Admin i Treballador (Veterinari no hi
  * té accés — dades operatives de logística, no clíniques).
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
@@ -141,7 +150,7 @@ export async function getEstocMagatzems(ctx: TenantContext): Promise<EstocMagatz
     nom: string
     estocActual: string
     unitat: 'kg' | 'tones'
-    estatAlerta: 'NORMAL' | 'BAIX' | 'ESGOTAT'
+    estatAlerta: EstatAlerta
   }>(
     ctx,
     `SELECT tipus, id, nom,
@@ -149,13 +158,13 @@ export async function getEstocMagatzems(ctx: TenantContext): Promise<EstocMagatz
             unitat,
             estat_alerta AS "estatAlerta"
      FROM v_estoc_magatzems
-     ORDER BY estat_alerta = 'ESGOTAT' DESC, estat_alerta = 'BAIX' DESC, nom`
+     ORDER BY estat_alerta = 'Esgotat' DESC, estat_alerta = 'Baix' DESC, nom`
   )
   return rows.map((r) => ({ ...r, estocActual: Number(r.estocActual) }))
 }
 
 /**
- * Retorna únicament els magatzems/sitges en estat BAIX o ESGOTAT.
+ * Retorna únicament els magatzems/sitges en estat Baix o Esgotat.
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @returns Subconjunt crític d'getEstocMagatzems()
@@ -165,7 +174,7 @@ export async function getEstocMagatzems(ctx: TenantContext): Promise<EstocMagatz
  */
 export async function getAlertesEstoc(ctx: TenantContext): Promise<EstocMagatzemBlock[]> {
   const tots = await getEstocMagatzems(ctx)
-  return tots.filter((m) => m.estatAlerta !== 'NORMAL')
+  return tots.filter((m) => m.estatAlerta !== 'Normal')
 }
 
 /**

@@ -18,12 +18,14 @@ export function formatNumber(valor: number, decimals = 0): string {
 }
 
 /**
- * Formata una data ISO (AAAA-MM-DD) al format de visualització DD/MM/AAAA.
+ * Formata una data ISO (AAAA-MM-DD) o un objecte Date al format de
+ * visualització DD/MM/AAAA.
  *
- * @param dataIso - Data en format ISO (Ex: '2026-07-09')
+ * @param data - Data en format ISO (Ex: '2026-07-09') o objecte Date
  * @returns Data formatada (Ex: '09/07/2026')
  */
-export function formatDate(dataIso: string): string {
+export function formatDate(data: string | Date): string {
+  const dataIso = data instanceof Date ? data.toISOString().slice(0, 10) : data
   const [any, mes, dia] = dataIso.split('-')
   return `${dia}/${mes}/${any}`
 }

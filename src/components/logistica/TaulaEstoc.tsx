@@ -3,7 +3,7 @@
 import { formatNumber } from '@/lib/format'
 import { PaginacioControls } from '@/components/ui/PaginacioControls'
 import { usePaginacio } from '@/hooks/usePaginacio'
-import type { EstocMagatzemComplet } from '@/types/logistica'
+import type { EstocMagatzemComplet, EstatAlerta } from '@/types/logistica'
 
 type TaulaEstocProps = {
   estoc: EstocMagatzemComplet[]
@@ -13,10 +13,17 @@ type TaulaEstocProps = {
   onCanviarEstat: (item: EstocMagatzemComplet) => void
 }
 
-const COLORS_ALERTA: Record<string, string> = {
-  NORMAL: 'bg-gray-100 text-gray-600',
-  BAIX: 'bg-amber-100 text-amber-700',
-  ESGOTAT: 'bg-red-100 text-red-700',
+/**
+ * @remarks FIX (agost 2026): claus alineades amb la grafia real del
+ * tipus `EstatAlerta` ('Normal'/'Baix'/'Esgotat'), tal com l'emet
+ * getEstocComplet(). Abans les claus eren majúscules i mai
+ * coincidien amb `item.estatAlerta`, deixant el badge sense color
+ * (el `Record<string, string>` massa laxe no ho detectava al build).
+ */
+const COLORS_ALERTA: Record<EstatAlerta, string> = {
+  Normal: 'bg-gray-100 text-gray-600',
+  Baix: 'bg-amber-100 text-amber-700',
+  Esgotat: 'bg-red-100 text-red-700',
 }
 
 /**

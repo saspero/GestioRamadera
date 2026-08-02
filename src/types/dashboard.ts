@@ -1,3 +1,5 @@
+import type { EstatAlerta } from '@/types/logistica'
+
 /**
  * Tipus de resposta del Dashboard, consolidats en un únic endpoint.
  *
@@ -34,14 +36,21 @@ export type LotActiuBlock = {
   consumMitjaKgDia: number | null
 }
 
-/** Estat d'estoc d'una sitja o magatzem de farratge. */
+/**
+ * Estat d'estoc d'una sitja o magatzem de farratge.
+ * @remarks estatAlerta: grafia del domini `EstatAlerta` ('Normal'/'Baix'/
+ * 'Esgotat'), la mateixa que emet la vista v_estoc_magatzems des de la
+ * migració 14_migracio_magatzems_granja_directa.sql (fix agost 2026 —
+ * abans es declarava en majúscules i no coincidia mai amb el valor
+ * real de la vista, trencant el filtre d'alertes i els badges).
+ */
 export type EstocMagatzemBlock = {
   id: number
   nom: string
   tipus: 'sitja' | 'magatzem'
   estocActual: number
   unitat: 'kg' | 'tones'
-  estatAlerta: 'NORMAL' | 'BAIX' | 'ESGOTAT'
+  estatAlerta: EstatAlerta
 }
 
 /** Animal amb bloqueig comercial actiu per període de supressió. */
