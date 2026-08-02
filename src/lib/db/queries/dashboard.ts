@@ -1,4 +1,5 @@
 import { queryTenant, type TenantContext } from '../client'
+import { getEstocComplet } from './logistica'
 import type {
   TotalAnimalsBlock,
   LotActiuBlock,
@@ -7,7 +8,6 @@ import type {
   BaixaRecentBlock,
   DistribucioSalutBlock,
 } from '@/types/dashboard'
-import type { EstatAlerta } from '@/types/logistica'
 
 /**
  * Compta el total d'animals actius a l'explotació.
@@ -123,44 +123,54 @@ export async function getLotsActius(ctx: TenantContext): Promise<LotActiuBlock[]
 }
 
 /**
- * Retorna l'estoc actual de totes les sitges i magatzems de farratge.
+ * Retorna l'estoc actual de totes les sitges i magatzems de farratge
+ * actius, amb el seu percentatge d'ocupació, ordenats de més buit a
+ * més ple.
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
- * @returns Array amb l'estoc i l'estat d'alerta de cada magatzem/sitja
+ * @returns Array amb l'estoc, capacitat, % d'ocupació i estat d'alerta
+ * de cada magatzem/sitja, ordenat ascendentment per % d'ocupació
+ * (els que no tenen capacitat definida van al final, sense ordre
+ * significatiu possible)
  *
- * @remarks Reutilitza la vista v_estoc_magatzems (recreada a
- * database/14_migracio_magatzems_granja_directa_v3.sql), que ja
- * aplica el llindar d'alerta específic o el global de
- * configuracio_general.
- * @remarks FIX (agost 2026): la vista emet `estat_alerta` amb la
- * grafia del domini (`Normal`/`Baix`/`Esgotat`, tipus `EstatAlerta`).
- * Aquest fitxer i els components que en consumeixen el resultat
- * (EstocMagatzemsList, AlertesEstocCard) declaraven abans majúscules
- * (`NORMAL`/`BAIX`/`ESGOTAT`), que mai coincidien amb el valor real
- * → el filtre d'alertes marcava TOTS els magatzems com a alerta i els
- * badges quedaven sense color/etiqueta, sense petar el build.
+ * @remarks FIX (agost 2026, Bloc 5): abans reutilitzava la vista
+ * v_estoc_magatzems, que no exposa `capacitat` (no es pot calcular
+ * cap percentatge d'ocupació amb les seves columnes). Ara delega a
+ * getEstocComplet() (src/lib/db/queries/logistica.ts) — la mateixa
+ * query que ja alimenta la pantalla de Control d'Estoc, que sí
+ * inclou `capacitat` — i es filtra només pels magatzems Actius,
+ * equivalent al `WHERE estat = 'Actiu'` que ja aplicava la vista.
+ * @remarks Ordenar "de més buit a més ple" també deixa els magatzems
+ * Esgotats (0% d'ocupació) davant dels Baixos, exactament com ja
+ * calia per a getAlertesEstoc() més avall — un únic ordre serveix
+ * per als dos casos d'ús.
  * @remarks Control d'accés: Admin i Treballador (Veterinari no hi
  * té accés — dades operatives de logística, no clíniques).
- * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path
+ * (heretat de getEstocComplet).
  */
 export async function getEstocMagatzems(ctx: TenantContext): Promise<EstocMagatzemBlock[]> {
-  const rows = await queryTenant<{
-    tipus: 'sitja' | 'magatzem'
-    id: number
-    nom: string
-    estocActual: string
-    unitat: 'kg' | 'tones'
-    estatAlerta: EstatAlerta
-  }>(
-    ctx,
-    `SELECT tipus, id, nom,
-            estoc_actual AS "estocActual",
-            unitat,
-            estat_alerta AS "estatAlerta"
-     FROM v_estoc_magatzems
-     ORDER BY estat_alerta = 'Esgotat' DESC, estat_alerta = 'Baix' DESC, nom`
+  const complet = await getEstocComplet(ctx)
+
+  const ambOcupacio = complet
+    .filter((m) => m.estat === 'Actiu')
+    .map((m) => ({
+      id: m.id,
+      nom: m.nom,
+      tipus: m.tipus,
+      estocActual: m.estocActual,
+      unitat: m.unitat,
+      capacitat: m.capacitat,
+      percentatgeOcupacio:
+        m.capacitat !== null && m.capacitat > 0
+          ? Math.min(100, Math.round((m.estocActual / m.capacitat) * 100))
+          : null,
+      estatAlerta: m.estatAlerta,
+    }))
+
+  return ambOcupacio.sort(
+    (a, b) => (a.percentatgeOcupacio ?? Infinity) - (b.percentatgeOcupacio ?? Infinity)
   )
-  return rows.map((r) => ({ ...r, estocActual: Number(r.estocActual) }))
 }
 
 /**

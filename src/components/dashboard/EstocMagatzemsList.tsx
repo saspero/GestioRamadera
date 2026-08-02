@@ -16,11 +16,15 @@ const ETIQUETES_ALERTA: Record<EstocMagatzemBlock['estatAlerta'], string> = {
 
 /**
  * Llista de l'estoc actual de totes les sitges i magatzems de farratge,
- * amb indicador visual de l'estat d'alerta.
+ * amb % d'ocupació i indicador visual de l'estat d'alerta.
  *
- * @param props.dades - Array de blocs d'estoc de magatzem
+ * @param props.dades - Array de blocs d'estoc de magatzem, ja ordenat
+ * de més buit a més ple pel backend (getEstocMagatzems)
  * @returns Llista responsive amb l'estoc, o missatge si no n'hi ha cap
  *
+ * @remarks % d'ocupació (agost 2026, Bloc 5): dades.percentatgeOcupacio
+ * pot ser null si el magatzem/sitja no té capacitat màxima definida
+ * — en aquest cas es mostra només l'estoc, sense barra ni percentatge.
  * @remarks Control d'accés: visible per Admin i Treballador, filtrat
  * prèviament al backend (Veterinari no hi té accés).
  */
@@ -42,12 +46,23 @@ export function EstocMagatzemsList({ dades }: { dades: EstocMagatzemBlock[] }) {
       </h2>
       <ul className="space-y-2">
         {dades.map((m) => (
-          <li key={`${m.tipus}-${m.id}`} className="flex items-center justify-between text-sm">
-            <span className="text-gray-700">{m.nom}</span>
-            <div className="flex items-center gap-2">
+          <li key={`${m.tipus}-${m.id}`} className="flex items-center justify-between text-sm gap-3">
+            <span className="text-gray-700 truncate">{m.nom}</span>
+            <div className="flex items-center gap-2 shrink-0">
               <span className="text-gray-500">
                 {formatNumber(m.estocActual, m.unitat === 'tones' ? 2 : 0)} {m.unitat}
               </span>
+              {m.percentatgeOcupacio !== null && (
+                <div className="flex items-center gap-1.5 w-24">
+                  <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full ${m.percentatgeOcupacio >= 80 ? 'bg-green-500' : m.percentatgeOcupacio >= 30 ? 'bg-amber-500' : 'bg-red-500'}`}
+                      style={{ width: `${m.percentatgeOcupacio}%` }}
+                    />
+                  </div>
+                  <span className="text-xs text-gray-400 w-8 text-right">{m.percentatgeOcupacio}%</span>
+                </div>
+              )}
               <span
                 className={`px-2 py-0.5 rounded-full text-xs font-medium ${COLORS_ALERTA[m.estatAlerta]}`}
               >

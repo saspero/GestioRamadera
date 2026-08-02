@@ -43,6 +43,10 @@ export type LotActiuBlock = {
  * migració 14_migracio_magatzems_granja_directa.sql (fix agost 2026 —
  * abans es declarava en majúscules i no coincidia mai amb el valor
  * real de la vista, trencant el filtre d'alertes i els badges).
+ * @remarks capacitat/percentatgeOcupacio (agost 2026, Bloc 5): afegits
+ * perquè el Dashboard pugui mostrar i ordenar per % d'ocupació. Poden
+ * ser null si el magatzem/sitja no té capacitat màxima definida — en
+ * aquest cas el percentatge no es pot calcular.
  */
 export type EstocMagatzemBlock = {
   id: number
@@ -50,6 +54,9 @@ export type EstocMagatzemBlock = {
   tipus: 'sitja' | 'magatzem'
   estocActual: number
   unitat: 'kg' | 'tones'
+  capacitat: number | null
+  /** Percentatge d'ocupació (0-100), arrodonit. Null si no hi ha capacitat definida. */
+  percentatgeOcupacio: number | null
   estatAlerta: EstatAlerta
 }
 

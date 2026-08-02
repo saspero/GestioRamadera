@@ -106,9 +106,15 @@ Abans de permetre el registre de la venda, el sistema ha de verificar:
 
 ### 4.3. Accions en Confirmar la Mort
 
+> **FIX (agost 2026, Bloc 5, decisió confirmada amb l'usuari):** el pas
+> 2 ja NO posa `estat_salut = 'Crític'`. Es va decidir que `estat_salut`
+> no ha de canviar mai automàticament, només per acció explícita d'un
+> usuari — l'animal ja queda exclòs de tot arreu (llistats, Dashboard)
+> via `estat_actiu = FALSE`, sense necessitat de tocar `estat_salut`.
+
 ```
 1. INSERT a la taula baixes (motiu='Mort', amb causa i codi recollida)
-2. UPDATE animals SET estat_actiu = FALSE, estat_salut = 'Crític', actualitzat_el = NOW()
+2. UPDATE animals SET estat_actiu = FALSE, actualitzat_el = NOW()
 3. UPDATE distribucio_animals SET data_sortida = data_baixa
    WHERE animal_id = X AND data_sortida IS NULL
 4. INSERT a public.audit_log

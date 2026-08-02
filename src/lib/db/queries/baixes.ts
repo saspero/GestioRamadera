@@ -47,8 +47,12 @@ export async function comprovarBloquejComercial(
  * passos (INSERT baixes, UPDATE animals, UPDATE distribucio_animals)
  * s'executen en una única crida a queryTenant — una sola transacció
  * BEGIN/COMMIT — evitant estats intermedis si qualsevol pas fallés.
- * @remarks Per a mort, estat_salut es posa a 'Crític' igual que
- * especifica el document original (secció 4.3, pas 2).
+ * @remarks FIX (agost 2026, Bloc 5, decisió confirmada amb l'usuari):
+ * per a mort, ja NO es posa estat_salut a 'Crític' automàticament
+ * (el document original, secció 4.3, ho especificava així, però es
+ * va decidir que estat_salut no ha de canviar mai automàticament,
+ * sense acció explícita de l'usuari — l'animal ja queda exclòs de
+ * tot arreu via estat_actiu = FALSE).
  */
 export async function registrarBaixa(
   ctx: TenantContext,
@@ -93,7 +97,7 @@ export async function registrarBaixa(
          VALUES ($1, 'Mort', $2, $3, $4, $5)
        ),
        actualitza_animal AS (
-         UPDATE animals SET estat_actiu = FALSE, estat_salut = 'Crític' WHERE id = $1
+         UPDATE animals SET estat_actiu = FALSE WHERE id = $1
        )
        UPDATE distribucio_animals
        SET data_sortida = $2
