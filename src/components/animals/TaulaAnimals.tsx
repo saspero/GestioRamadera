@@ -1,13 +1,14 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { ArrowRightLeft, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
+import { ArrowRightLeft, ArrowUp, ArrowDown, ArrowUpDown, Ban } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
 import { CercadorRapid } from '@/components/shared/CercadorRapid'
 import { IndicadorSupressio } from '@/components/shared/IndicadorSupressio'
 import { ModalMoureAnimals } from '@/components/lots/ModalMoureAnimals'
 import { FiltresAnimalsSelector, type ValorsFiltre } from '@/components/animals/FiltresAnimalsSelector'
 import { FitxaAnimalModal } from '@/components/animals/FitxaAnimalModal'
+import { ModalBaixaMassiva } from '@/components/animals/ModalBaixaMassiva'
 import { PaginacioControls } from '@/components/ui/PaginacioControls'
 import { usePaginacio } from '@/hooks/usePaginacio'
 import type { AnimalActiu, EstatSalut } from '@/types/db'
@@ -27,23 +28,24 @@ type TaulaAnimalsProps = {
   cerca: string
   onCercaChange: (valor: string) => void
   carregant: boolean
-  /** Si false (rol Treballador), s'amaguen la selecció múltiple, l'acció de moure, i el botó de baixa a la fitxa. */
+  /** Si false (rol Treballador), s'amaguen la selecció múltiple, les accions de moure i baixa massiva, i el botó de baixa a la fitxa. */
   potMoure: boolean
-  /** Callback cridat després d'un moviment o una baixa amb èxit, per recarregar el llistat. */
+  /** Callback cridat després d'un moviment o una baixa (individual o massiva) amb èxit, per recarregar el llistat. */
   onAnimalsMoguts: () => void
 }
 
 /**
  * Taula del llistat d'animals actius amb cercador, filtres en
- * cascada (Granja/Zona/Lot), ordenació de columnes, paginació,
- * selecció múltiple per moure a un lot, i obertura de la fitxa
- * completa en clicar una fila.
+ * cascada (Granja/Cobert/Cort/Lot), ordenació de columnes, paginació,
+ * selecció múltiple per moure a un lot o donar de baixa en massa
+ * (venda a escorxador), i obertura de la fitxa completa en clicar
+ * una fila.
  *
  * @param props.animals - Animals a mostrar (ja filtrats pel backend si hi ha cerca de text)
  * @param props.cerca - Valor actual del cercador de DIB
  * @param props.onCercaChange - Callback en canviar el text de cerca
  * @param props.carregant - Indica si s'està carregant una nova cerca
- * @param props.potMoure - Si true, mostra checkboxes, "Moure a lot" i el botó de baixa a la fitxa
+ * @param props.potMoure - Si true, mostra checkboxes, "Moure a lot", "Donar de baixa" i el botó de baixa a la fitxa
  * @param props.onAnimalsMoguts - Callback per recarregar després d'un moviment o una baixa
  * @returns Taula responsive amb filtres, ordenació, paginació i fitxa d'animal
  *
@@ -55,10 +57,14 @@ type TaulaAnimalsProps = {
  * animals de la pàgina actual, no de tot el dataset filtrat — evita
  * confusió sobre quants animals s'han seleccionat realment quan
  * n'hi ha més d'una pàgina.
+ * @remarks Baixa massiva (agost 2026): reutilitza la mateixa selecció
+ * (`seleccionats`) que "Moure a un lot" — un cop confirmada, es neteja
+ * la selecció igual que fa handleMogut().
  * @remarks Control d'accés: el llistat és visible per als 3 rols.
- * La selecció múltiple, el moviment de lot i el botó de baixa a la
- * fitxa només per a Admin i Veterinari — comprovació només visual,
- * els endpoints corresponents tornen a validar el rol.
+ * La selecció múltiple, el moviment de lot, la baixa massiva i el
+ * botó de baixa a la fitxa només per a Admin i Veterinari —
+ * comprovació només visual, els endpoints corresponents tornen a
+ * validar el rol.
  * @remarks Filtres Granja/Zona/Lot i ordenació de columnes: es fan
  * ÍNTEGRAMENT AL CLIENT sobre les dades ja carregades — no generen
  * cap petició addicional al backend (docs/08_modul_llistat_actius.md).
@@ -75,6 +81,7 @@ export function TaulaAnimals({
 }: TaulaAnimalsProps) {
   const [seleccionats, setSeleccionats] = useState<Set<number>>(new Set())
   const [modalMoureObert, setModalMoureObert] = useState(false)
+  const [modalBaixaMassivaObert, setModalBaixaMassivaObert] = useState(false)
   const [filtres, setFiltres] = useState<ValorsFiltre>({
     ubicacioId: null,
     zonaId: null,
@@ -160,6 +167,12 @@ export function TaulaAnimals({
     onAnimalsMoguts()
   }
 
+  function handleBaixaMassivaConfirmada() {
+    setSeleccionats(new Set())
+    setModalBaixaMassivaObert(false)
+    onAnimalsMoguts()
+  }
+
   const capçaleres: { key: ColumnaOrdenable; label: string; alinea?: 'right' }[] = [
     { key: 'dib', label: 'DIB' },
     { key: 'nomRaca', label: 'Raça' },
@@ -184,14 +197,24 @@ export function TaulaAnimals({
             />
           </div>
           {potMoure && seleccionats.size > 0 && (
-            <button
-              onClick={() => setModalMoureObert(true)}
-              className="flex items-center gap-2 px-3 py-2 text-sm bg-primary-600 hover:bg-primary-700
-                         text-white font-medium rounded-lg min-h-[40px]"
-            >
-              <ArrowRightLeft size={16} aria-hidden="true" />
-              Moure {seleccionats.size === 1 ? '1 animal' : `${seleccionats.size} animals`} a un lot
-            </button>
+            <>
+              <button
+                onClick={() => setModalMoureObert(true)}
+                className="flex items-center gap-2 px-3 py-2 text-sm bg-primary-600 hover:bg-primary-700
+                           text-white font-medium rounded-lg min-h-[40px]"
+              >
+                <ArrowRightLeft size={16} aria-hidden="true" />
+                Moure {seleccionats.size === 1 ? '1 animal' : `${seleccionats.size} animals`} a un lot
+              </button>
+              <button
+                onClick={() => setModalBaixaMassivaObert(true)}
+                className="flex items-center gap-2 px-3 py-2 text-sm bg-red-600 hover:bg-red-700
+                           text-white font-medium rounded-lg min-h-[40px]"
+              >
+                <Ban size={16} aria-hidden="true" />
+                Donar de baixa {seleccionats.size === 1 ? '1 animal' : `${seleccionats.size} animals`}
+              </button>
+            </>
           )}
         </div>
         <FiltresAnimalsSelector valors={filtres} onChange={setFiltres} />
@@ -297,6 +320,14 @@ export function TaulaAnimals({
           animalIds={Array.from(seleccionats)}
           onTancar={() => setModalMoureObert(false)}
           onMogut={handleMogut}
+        />
+      )}
+
+      {modalBaixaMassivaObert && (
+        <ModalBaixaMassiva
+          animals={animals.filter((a) => seleccionats.has(a.id)).map((a) => ({ id: a.id, dib: a.dib }))}
+          onTancar={() => setModalBaixaMassivaObert(false)}
+          onConfirmada={handleBaixaMassivaConfirmada}
         />
       )}
 

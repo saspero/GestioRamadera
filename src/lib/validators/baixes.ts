@@ -38,3 +38,34 @@ export const registrarBaixaSchema = z.discriminatedUnion('motiu', [
 export type BaixaVendaInput = z.infer<typeof baixaVendaSchema>
 export type BaixaMortInput = z.infer<typeof baixaMortSchema>
 export type RegistrarBaixaInput = z.infer<typeof registrarBaixaSchema>
+
+/**
+ * Fila d'un animal dins d'una baixa massiva: només els camps que
+ * varien per animal (pes en viu i en canal — cada animal pesa
+ * diferent). La resta de camps de la venda són compartits per a tot
+ * el lot venut (veure registrarBaixaMassivaSchema).
+ */
+export const filaBaixaMassivaSchema = z.object({
+  animalId: z.number().int().positive(),
+  pesViuKg: z.number().positive({ message: 'El pes en viu és obligatori' }),
+  pesCanalKg: z.number().positive().optional(),
+})
+
+/**
+ * Baixa massiva d'animals (agost 2026): només per a venda a
+ * escorxador — les morts es registren individualment a mesura que
+ * es detecten, no en lot. Reutilitza els mateixos camps compartits
+ * que baixaVendaSchema (dataBaixa, preuKg, costTransport,
+ * compradorEscorxador), aplicats a tots els animals seleccionats,
+ * amb pesViuKg/pesCanalKg propis per a cadascun.
+ */
+export const registrarBaixaMassivaSchema = z.object({
+  animals: z.array(filaBaixaMassivaSchema).min(1, 'Cal seleccionar almenys un animal'),
+  dataBaixa: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format AAAA-MM-DD'),
+  preuKg: z.number().positive({ message: 'El preu per kg és obligatori' }),
+  costTransport: z.number().nonnegative().optional(),
+  compradorEscorxador: z.string().trim().max(255).optional().or(z.literal('')),
+})
+
+export type FilaBaixaMassiva = z.infer<typeof filaBaixaMassivaSchema>
+export type RegistrarBaixaMassivaInput = z.infer<typeof registrarBaixaMassivaSchema>

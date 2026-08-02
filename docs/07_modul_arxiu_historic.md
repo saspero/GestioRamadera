@@ -87,6 +87,17 @@ Abans de permetre el registre de la venda, el sistema ha de verificar:
 4. INSERT a public.audit_log
 ```
 
+### 3.5. Baixa Massiva (Venda a Escorxador)
+
+**Afegit agost 2026.** Des de la pantalla d'Animals actius (no des de l'Arxiu), l'usuari pot seleccionar diversos animals amb checkbox i donar-los de baixa alhora amb el motiu Venda — pensat per a la venda d'un lot sencer a l'escorxador el mateix dia.
+
+- **Camps compartits per a tot el lot venut:** `data_baixa`, `preu_kg`, `cost_transport`, `comprador_escorxador` (mateixa semàntica que a la venda individual, secció 3.1).
+- **Camps propis de cada animal:** `pes_viu_kg` (obligatori) i `pes_canal_kg` (opcional) — cada animal es pesa per separat.
+- **Sense equivalent per a Mort:** les morts es detecten i registren d'una en una, no en lot.
+- **Validació prèvia:** si QUALSEVOL animal seleccionat té bloqueig comercial actiu per període de supressió (secció 3.3), es rebutja **tot el lot** amb 409 — no només l'animal afectat — perquè l'operació és tot-o-res.
+- **Transacció única:** totes les insercions a `baixes` i les actualitzacions d'`animals`/`distribucio_animals` de tots els animals seleccionats s'executen en una sola transacció — si un animal fallés, es desfà tot el lot, sense estats intermedis.
+- **Endpoint:** `POST /api/animals/baixa-massiva` (Admin i Veterinari).
+
 ---
 
 ## 4. Registre de Baixa per Mort
