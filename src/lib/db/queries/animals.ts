@@ -120,7 +120,7 @@ export async function cercarPerDib(
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
 export async function getFiltresAnimals(ctx: TenantContext): Promise<FiltresAnimals> {
-  const [ubicacions, zones, lots] = await Promise.all([
+  const [ubicacions, zones, corts, lots] = await Promise.all([
     queryTenant<{ id: number; nom: string }>(
       ctx,
       `SELECT id, nom FROM ubicacions ORDER BY nom`
@@ -132,12 +132,18 @@ export async function getFiltresAnimals(ctx: TenantContext): Promise<FiltresAnim
        WHERE tipus_zona = 'NAU_ANIMALS'
        ORDER BY nom`
     ),
+    queryTenant<{ id: number; nom: string; zonaId: number }>(
+      ctx,
+      `SELECT id, codi_cort AS nom, zona_id AS "zonaId"
+       FROM corts
+       ORDER BY codi_cort`
+    ),
     queryTenant<{ id: number; nom: string }>(
       ctx,
       `SELECT id, nom_lot AS nom FROM lots ORDER BY nom_lot`
     ),
   ])
-  return { ubicacions, zones, lots }
+  return { ubicacions, zones, corts, lots }
 }
 
 /**

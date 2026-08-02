@@ -17,16 +17,24 @@ type ModalMoureAnimalsProps = {
 }
 
 /**
- * Modal per moure un o més animals a un altre lot, amb cort de
- * destí opcional (si no s'especifica, cada animal manté la seva
- * cort actual).
+ * Modal per moure un o més animals de lot i/o cort. Tant el lot de
+ * destí com la cort de destí són opcionals de manera independent:
+ * es pot canviar només la cort mantenint el mateix lot, només el
+ * lot mantenint la mateixa cort, o tots dos alhora.
  *
  * @param props.animalIds - Animals seleccionats a moure
  * @param props.lotOrigenId - Lot actual, s'exclou del desplegable
+ * (triar-lo com a "destí" seria un no-op — per mantenir-lo,
+ * simplement no se selecciona cap lot)
  * @param props.onTancar - Callback per tancar el modal sense confirmar
  * @param props.onMogut - Callback en confirmar amb èxit
- * @returns Modal amb desplegables de lot destí i cort destí opcional
+ * @returns Modal amb desplegable de lot destí opcional i cort destí opcional
  *
+ * @remarks FIX (agost 2026, decisió confirmada amb l'usuari): abans
+ * calia triar sempre un lot nou, fent impossible moure un animal
+ * només de cort. Ara "Lot de destí" és opcional — si es deixa en
+ * blanc, l'animal manté el seu lot actual — i cal com a mínim
+ * triar un lot o marcar "Canviar també la cort de destí".
  * @remarks Component compartit: es munta tant des de
  * src/app/(app)/lots/page.tsx (moure des del detall d'un lot) com
  * des de src/components/animals/TaulaAnimals.tsx (selecció múltiple).
@@ -59,15 +67,16 @@ export function ModalMoureAnimals({
   }, [])
 
   const lotsDisponibles = lots.filter((l) => l.id !== lotOrigenId)
-  const potConfirmar = lotDestiId !== '' && (!canviarCort || cortDestiId !== '')
+  const canviaCort = canviarCort && cortDestiId !== ''
+  const potConfirmar = (lotDestiId !== '' || canviaCort) && (!canviarCort || cortDestiId !== '')
 
   async function handleConfirmar() {
-    if (lotDestiId === '') return
+    if (lotDestiId === '' && !canviaCort) return
     try {
       await moureAnimals({
         animalIds,
-        lotDestiId: Number(lotDestiId),
-        cortDestiId: canviarCort && cortDestiId !== '' ? Number(cortDestiId) : undefined,
+        lotDestiId: lotDestiId !== '' ? Number(lotDestiId) : undefined,
+        cortDestiId: canviaCort ? Number(cortDestiId) : undefined,
       })
       onMogut()
     } catch {
@@ -93,18 +102,21 @@ export function ModalMoureAnimals({
 
         <div className="p-5 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Lot de destí *</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Lot de destí</label>
             <select
               value={lotDestiId}
               onChange={(e) => setLotDestiId(e.target.value ? Number(e.target.value) : '')}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
               disabled={estat === 'enviant'}
             >
-              <option value="">Selecciona un lot</option>
+              <option value="">Mantenir el lot actual</option>
               {lotsDisponibles.map((l) => (
                 <option key={l.id} value={l.id}>{l.nomLot}</option>
               ))}
             </select>
+            <p className="text-xs text-gray-400 mt-1">
+              Si no en selecciones cap, es manté el lot actual — útil per canviar només de cort.
+            </p>
           </div>
 
           <label className="flex items-center gap-2 text-sm text-gray-700">

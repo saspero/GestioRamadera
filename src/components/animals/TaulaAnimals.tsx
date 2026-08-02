@@ -19,7 +19,7 @@ const COLORS_SALUT: Record<EstatSalut, string> = {
   Crític: 'bg-red-100 text-red-700',
 }
 
-type ColumnaOrdenable = 'dib' | 'nomRaca' | 'nomLot' | 'estatSalut' | 'edatDies'
+type ColumnaOrdenable = 'dib' | 'nomRaca' | 'nomZona' | 'nomLot' | 'estatSalut' | 'edatDies'
 type DireccioOrdre = 'asc' | 'desc'
 
 type TaulaAnimalsProps = {
@@ -78,6 +78,7 @@ export function TaulaAnimals({
   const [filtres, setFiltres] = useState<ValorsFiltre>({
     ubicacioId: null,
     zonaId: null,
+    cortId: null,
     lotId: null,
   })
   const [ordre, setOrdre] = useState<{ columna: ColumnaOrdenable; direccio: DireccioOrdre } | null>(null)
@@ -87,6 +88,7 @@ export function TaulaAnimals({
     return animals.filter((a) => {
       if (filtres.ubicacioId !== null && a.ubicacioId !== filtres.ubicacioId) return false
       if (filtres.zonaId !== null && a.zonaId !== filtres.zonaId) return false
+      if (filtres.cortId !== null && a.cortId !== filtres.cortId) return false
       if (filtres.lotId !== null && a.lotId !== filtres.lotId) return false
       return true
     })
@@ -161,6 +163,7 @@ export function TaulaAnimals({
   const capçaleres: { key: ColumnaOrdenable; label: string; alinea?: 'right' }[] = [
     { key: 'dib', label: 'DIB' },
     { key: 'nomRaca', label: 'Raça' },
+    { key: 'nomZona', label: 'Cobert' },
     { key: 'nomLot', label: 'Lot / Cort' },
     { key: 'estatSalut', label: 'Estat de salut' },
     { key: 'edatDies', label: 'Edat (dies)', alinea: 'right' },
@@ -225,13 +228,13 @@ export function TaulaAnimals({
           <tbody>
             {carregant ? (
               <tr>
-                <td colSpan={potMoure ? 7 : 6} className="px-4 py-6 text-center text-gray-500">
+                <td colSpan={potMoure ? 8 : 7} className="px-4 py-6 text-center text-gray-500">
                   Carregant...
                 </td>
               </tr>
             ) : animalsPagina.length === 0 ? (
               <tr>
-                <td colSpan={potMoure ? 7 : 6} className="px-4 py-6 text-center text-gray-500">
+                <td colSpan={potMoure ? 8 : 7} className="px-4 py-6 text-center text-gray-500">
                   {cerca ? 'Cap animal coincideix amb la cerca.' : 'No hi ha animals actius.'}
                 </td>
               </tr>
@@ -254,6 +257,7 @@ export function TaulaAnimals({
                   )}
                   <td className="px-4 py-2.5 font-medium text-gray-900">{animal.dib}</td>
                   <td className="px-4 py-2.5 text-gray-700">{animal.nomRaca ?? '—'}</td>
+                  <td className="px-4 py-2.5 text-gray-700">{animal.nomZona ?? '—'}</td>
                   <td className="px-4 py-2.5 text-gray-700">
                     {animal.nomLot ?? '—'}
                     {animal.codiCort && (

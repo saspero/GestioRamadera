@@ -1,13 +1,23 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, ArrowRightLeft } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { formatDate } from '@/lib/format'
 import { queryKeys } from '@/lib/query/queryKeys'
+import { CercadorRapid } from '@/components/shared/CercadorRapid'
 import { PaginacioControls } from '@/components/ui/PaginacioControls'
 import { usePaginacio } from '@/hooks/usePaginacio'
 import type { LotResum, AnimalDelLot } from '@/types/lots'
+
+/** Valors dels filtres d'animals dins del detall expandit d'un lot. */
+type FiltresDetallLot = {
+  dib: string
+  codiCort: string
+  nomZona: string
+}
+
+const FILTRES_BUITS: FiltresDetallLot = { dib: '', codiCort: '', nomZona: '' }
 
 type ListaLotsProps = {
   lots: LotResum[]
@@ -31,12 +41,33 @@ function FilaLot({
   onMoureAnimal: (animalId: number, lotOrigenId: number) => void
 }) {
   const [obert, setObert] = useState(false)
+  const [filtres, setFiltres] = useState<FiltresDetallLot>(FILTRES_BUITS)
 
   const { data: animals, isLoading } = useQuery<AnimalDelLot[]>({
     queryKey: queryKeys.lots.animals(lot.id),
     queryFn: () => fetch(`/api/lots/${lot.id}/animals`).then((res) => res.json()).then((j) => j.animals ?? []),
     enabled: obert,
   })
+
+  /** Opcions de Cort/Cobert derivades de les dades ja carregades d'aquest lot — sense cap crida addicional. */
+  const corts = useMemo(
+    () => Array.from(new Set((animals ?? []).map((a) => a.codiCort).filter((c): c is string => !!c))).sort(),
+    [animals]
+  )
+  const coberts = useMemo(
+    () => Array.from(new Set((animals ?? []).map((a) => a.nomZona).filter((z): z is string => !!z))).sort(),
+    [animals]
+  )
+
+  const animalsFiltrats = useMemo(() => {
+    const dib = filtres.dib.trim().toLowerCase()
+    return (animals ?? []).filter((a) => {
+      if (dib && !a.dib.toLowerCase().includes(dib)) return false
+      if (filtres.codiCort && a.codiCort !== filtres.codiCort) return false
+      if (filtres.nomZona && a.nomZona !== filtres.nomZona) return false
+      return true
+    })
+  }, [animals, filtres])
 
   return (
     <div className="bg-white rounded-lg border border-gray-200">
@@ -45,9 +76,8 @@ function FilaLot({
         className="w-full flex items-center gap-2 px-3 py-3 text-left"
       >
         {obert ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-        <span className="font-semibold text-gray-900 flex-1">{lot.nomLot}</span>
-        <span className="text-sm text-gray-500">
-          {lot.nombreAnimals} {lot.nombreAnimals === 1 ? 'animal' : 'animals'}
+        <span className="font-semibold text-gray-900 flex-1">
+          {lot.nomLot} <span className="font-normal text-gray-400 text-sm">({lot.nombreAnimals})</span>
         </span>
         <span className="text-xs text-gray-400">{formatDate(lot.dataCreacio)}</span>
       </button>
@@ -59,21 +89,57 @@ function FilaLot({
           ) : !animals || animals.length === 0 ? (
             <p className="text-sm text-gray-400 py-2">Cap animal actiu en aquest lot.</p>
           ) : (
-            <table className="w-full text-sm">
+            <>
+              <div className="flex flex-wrap gap-2 py-2">
+                <div className="flex-1 min-w-[160px]">
+                  <CercadorRapid
+                    valor={filtres.dib}
+                    onChange={(v) => setFiltres((f) => ({ ...f, dib: v }))}
+                    placeholder="Cercar per DIB..."
+                  />
+                </div>
+                <select
+                  value={filtres.nomZona}
+                  onChange={(e) => setFiltres((f) => ({ ...f, nomZona: e.target.value }))}
+                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                >
+                  <option value="">Tots els coberts</option>
+                  {coberts.map((z) => (
+                    <option key={z} value={z}>{z}</option>
+                  ))}
+                </select>
+                <select
+                  value={filtres.codiCort}
+                  onChange={(e) => setFiltres((f) => ({ ...f, codiCort: e.target.value }))}
+                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                >
+                  <option value="">Totes les corts</option>
+                  {corts.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+
+              {animalsFiltrats.length === 0 ? (
+                <p className="text-sm text-gray-400 py-2">Cap animal coincideix amb el filtre.</p>
+              ) : (
+              <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-gray-500">
                   <th className="py-1.5 font-medium">DIB</th>
                   <th className="py-1.5 font-medium">Raça</th>
+                  <th className="py-1.5 font-medium">Cobert</th>
                   <th className="py-1.5 font-medium">Cort</th>
                   <th className="py-1.5 font-medium">Des de</th>
                   <th className="py-1.5"></th>
                 </tr>
               </thead>
               <tbody>
-                {animals.map((animal) => (
+                {animalsFiltrats.map((animal) => (
                   <tr key={animal.id} className="border-t border-gray-50">
                     <td className="py-1.5 text-gray-900">{animal.dib}</td>
                     <td className="py-1.5 text-gray-600">{animal.nomRaca ?? '—'}</td>
+                    <td className="py-1.5 text-gray-600">{animal.nomZona ?? '—'}</td>
                     <td className="py-1.5 text-gray-600">{animal.codiCort ?? '—'}</td>
                     <td className="py-1.5 text-gray-600">
                       {animal.dataEntrada ? formatDate(animal.dataEntrada) : '—'}
@@ -93,7 +159,9 @@ function FilaLot({
                   </tr>
                 ))}
               </tbody>
-            </table>
+              </table>
+              )}
+            </>
           )}
         </div>
       )}
@@ -122,10 +190,22 @@ function FilaLot({
  * `enabled` lligat a l'estat d'expansió.
  * @remarks Control d'accés: aquest component és de només presentació;
  * la protecció real és a l'endpoint de moviment.
+ * @remarks Filtre "Cercar lot" (agost 2026, Bloc 4): filtra la llista
+ * de lots pel seu nom, íntegrament al client. Els filtres de
+ * DIB/Cort/Cobert viuen dins de cada FilaLot expandida, ja que
+ * operen sobre els animals d'un lot concret (dades que només es
+ * carreguen quan el lot s'expandeix).
  */
 export function LlistaLots({ lots, potEditar, onMoureAnimal }: ListaLotsProps) {
+  const [cercaLot, setCercaLot] = useState('')
+
+  const lotsFiltrats = useMemo(() => {
+    const terme = cercaLot.trim().toLowerCase()
+    return terme ? lots.filter((l) => l.nomLot.toLowerCase().includes(terme)) : lots
+  }, [lots, cercaLot])
+
   const { dadesPagina, paginaActual, totalPagines, totalFiles, paginaAnterior, paginaSeguent } =
-    usePaginacio(lots, 25)
+    usePaginacio(lotsFiltrats, 25)
 
   if (lots.length === 0) {
     return (
@@ -137,11 +217,19 @@ export function LlistaLots({ lots, potEditar, onMoureAnimal }: ListaLotsProps) {
 
   return (
     <div>
+      <div className="mb-2 max-w-xs">
+        <CercadorRapid valor={cercaLot} onChange={setCercaLot} placeholder="Cercar lot..." />
+      </div>
+
+      {lotsFiltrats.length === 0 ? (
+        <p className="text-center py-10 text-gray-500">Cap lot coincideix amb la cerca.</p>
+      ) : (
       <div className="space-y-2">
         {dadesPagina.map((lot) => (
           <FilaLot key={lot.id} lot={lot} potEditar={potEditar} onMoureAnimal={onMoureAnimal} />
         ))}
       </div>
+      )}
 
       <div className="bg-white rounded-lg border border-gray-200 mt-2">
         <PaginacioControls

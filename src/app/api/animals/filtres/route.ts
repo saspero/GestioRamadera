@@ -6,10 +6,11 @@ import { getFiltresAnimals } from '@/lib/db/queries/animals'
  * GET /api/animals/filtres
  *
  * Retorna els catàlegs necessaris per als desplegables de filtre en
- * cascada (Granja → Zona → Lot) de la pantalla d'Animals.
+ * cascada (Granja → Cobert → Cort, i Lot en paral·lel) de la
+ * pantalla d'Animals.
  *
  * @param request - Petició entrant
- * @returns JSON { ubicacions, zones, lots }, o 401
+ * @returns JSON { ubicacions, zones, corts, lots }, o 401
  *
  * @remarks Control d'accés: lectura oberta als 3 rols.
  * @remarks Multitenancy: delega a getFiltresAnimals
