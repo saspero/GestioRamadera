@@ -5,7 +5,8 @@ import { X } from 'lucide-react'
 import { useMoureAnimals } from '@/hooks/useMoureAnimals'
 
 type LotOpcio = { id: number; nomLot: string }
-type CortOpcio = { id: number; codiCort: string; nomZona: string }
+type ZonaOpcio = { id: number; nom: string }
+type CortOpcio = { id: number; codiCort: string; nomZona: string; zonaId: number }
 
 type ModalMoureAnimalsProps = {
   /** Ids dels animals a moure. */
@@ -34,7 +35,12 @@ type ModalMoureAnimalsProps = {
  * calia triar sempre un lot nou, fent impossible moure un animal
  * només de cort. Ara "Lot de destí" és opcional — si es deixa en
  * blanc, l'animal manté el seu lot actual — i cal com a mínim
- * triar un lot o marcar "Canviar també la cort de destí".
+ * triar un lot o marcar "Canviar també la nau/cort de destí".
+ * @remarks Nau obligatòria / Cort opcional (agost 2026, decisió
+ * confirmada amb l'usuari): ja no cal triar una cort concreta per
+ * moure animals — n'hi ha prou amb la nau. Sense cort, els animals
+ * queden assignats directament a la nau (distribucio_animals.zona_id)
+ * i se'ls pot repartir per corts més endavant.
  * @remarks Component compartit: es munta tant des de
  * src/app/(app)/lots/page.tsx (moure des del detall d'un lot) com
  * des de src/components/animals/TaulaAnimals.tsx (selecció múltiple).
@@ -49,9 +55,11 @@ export function ModalMoureAnimals({
 }: ModalMoureAnimalsProps) {
   const { estat, errorMsg, moureAnimals } = useMoureAnimals()
   const [lots, setLots] = useState<LotOpcio[]>([])
+  const [zones, setZones] = useState<ZonaOpcio[]>([])
   const [corts, setCorts] = useState<CortOpcio[]>([])
   const [lotDestiId, setLotDestiId] = useState<number | ''>('')
-  const [canviarCort, setCanviarCort] = useState(false)
+  const [canviarUbicacio, setCanviarUbicacio] = useState(false)
+  const [zonaDestiId, setZonaDestiId] = useState<number | ''>('')
   const [cortDestiId, setCortDestiId] = useState<number | ''>('')
 
   useEffect(() => {
@@ -62,21 +70,34 @@ export function ModalMoureAnimals({
 
     fetch('/api/animals/catalegs')
       .then((res) => res.json())
-      .then((json) => setCorts(json.corts ?? []))
-      .catch(() => setCorts([]))
+      .then((json) => {
+        setZones(json.zones ?? [])
+        setCorts(json.corts ?? [])
+      })
+      .catch(() => {
+        setZones([])
+        setCorts([])
+      })
   }, [])
 
   const lotsDisponibles = lots.filter((l) => l.id !== lotOrigenId)
-  const canviaCort = canviarCort && cortDestiId !== ''
-  const potConfirmar = (lotDestiId !== '' || canviaCort) && (!canviarCort || cortDestiId !== '')
+  const cortsDeLaNau = zonaDestiId === '' ? [] : corts.filter((c) => c.zonaId === zonaDestiId)
+  const canviaUbicacio = canviarUbicacio && zonaDestiId !== ''
+  const potConfirmar = (lotDestiId !== '' || canviaUbicacio) && (!canviarUbicacio || zonaDestiId !== '')
+
+  function handleCanviZona(valor: number | '') {
+    setZonaDestiId(valor)
+    setCortDestiId('')
+  }
 
   async function handleConfirmar() {
-    if (lotDestiId === '' && !canviaCort) return
+    if (lotDestiId === '' && !canviaUbicacio) return
     try {
       await moureAnimals({
         animalIds,
         lotDestiId: lotDestiId !== '' ? Number(lotDestiId) : undefined,
-        cortDestiId: canviaCort ? Number(cortDestiId) : undefined,
+        cortDestiId: canviaUbicacio && cortDestiId !== '' ? Number(cortDestiId) : undefined,
+        zonaDestiId: canviaUbicacio && cortDestiId === '' ? Number(zonaDestiId) : undefined,
       })
       onMogut()
     } catch {
@@ -122,31 +143,59 @@ export function ModalMoureAnimals({
           <label className="flex items-center gap-2 text-sm text-gray-700">
             <input
               type="checkbox"
-              checked={canviarCort}
-              onChange={(e) => setCanviarCort(e.target.checked)}
+              checked={canviarUbicacio}
+              onChange={(e) => {
+                setCanviarUbicacio(e.target.checked)
+                if (!e.target.checked) {
+                  setZonaDestiId('')
+                  setCortDestiId('')
+                }
+              }}
               disabled={estat === 'enviant'}
             />
-            Canviar també la cort de destí
+            Canviar també la nau/cort de destí
           </label>
 
-          {canviarCort && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Cort de destí *</label>
-              <select
-                value={cortDestiId}
-                onChange={(e) => setCortDestiId(e.target.value ? Number(e.target.value) : '')}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
-                disabled={estat === 'enviant'}
-              >
-                <option value="">Selecciona una cort</option>
-                {corts.map((c) => (
-                  <option key={c.id} value={c.id}>{c.nomZona} — {c.codiCort}</option>
-                ))}
-              </select>
-              <p className="text-xs text-gray-400 mt-1">
-                Si no en selecciones cap, cada animal mantindrà la seva cort actual.
-              </p>
-            </div>
+          {canviarUbicacio && (
+            <>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nau de destí *</label>
+                <select
+                  value={zonaDestiId}
+                  onChange={(e) => handleCanviZona(e.target.value ? Number(e.target.value) : '')}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                  disabled={estat === 'enviant'}
+                >
+                  <option value="">Selecciona una nau</option>
+                  {zones.map((z) => (
+                    <option key={z.id} value={z.id}>{z.nom}</option>
+                  ))}
+                </select>
+              </div>
+
+              {zonaDestiId !== '' && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Cort
+                    <span className="font-normal text-gray-400"> (opcional)</span>
+                  </label>
+                  <select
+                    value={cortDestiId}
+                    onChange={(e) => setCortDestiId(e.target.value ? Number(e.target.value) : '')}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                    disabled={estat === 'enviant'}
+                  >
+                    <option value="">Sense cort concreta (tota la nau)</option>
+                    {cortsDeLaNau.map((c) => (
+                      <option key={c.id} value={c.id}>{c.codiCort}</option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Si no en selecciones cap, els animals queden assignats a la nau, sense cort concreta.
+                  </p>
+                </div>
+              )}
+            </>
           )}
 
           {errorMsg && (

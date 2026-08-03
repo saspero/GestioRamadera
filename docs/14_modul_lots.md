@@ -66,6 +66,7 @@ Tota l'operació (per a tots els animals seleccionats) s'executa en una **única
 |---|---|---|---|
 | `/api/lots` | GET | Tots (lectura) | Llistat de lots amb recompte d'animals |
 | `/api/lots` | POST | Admin, Veterinari | Crear un lot nou |
+| `/api/lots/[id]` | DELETE | Admin, Veterinari | Eliminar un lot (bloqueja amb 409 si té animals actius) |
 | `/api/lots/[id]/animals` | GET | Tots (lectura) | Animals actius d'un lot concret |
 | `/api/lots/moure` | POST | Admin, Veterinari | Moure un o més animals a un altre lot (endpoint compartit) |
 
@@ -76,7 +77,7 @@ Tota l'operació (per a tots els animals seleccionats) s'executa en una **única
 | Funcionalitat | Estat |
 |---|---|
 | Dividir un lot en dos | ❌ Pendent (previst al disseny original, secció 2.1 de `08_modul_llistat_actius.md`) |
-| Eliminar un lot | ❌ Pendent |
+| Eliminar un lot | ✅ Implementat (agost 2026) — només si no té animals actius assignats |
 | Editar el nom d'un lot | ❌ Pendent |
 | Selector de vista "Per Lot" a la pantalla d'Animals | ❌ Pendent |
 
@@ -91,7 +92,7 @@ Tota l'operació (per a tots els animals seleccionats) s'executa en una **única
 | `animals` | Lectura (DIB, estat actiu) |
 | `corts` | Lectura (codi de cort actual/destí) |
 | `races_cataleg` | Lectura (raça per al detall d'animals del lot) |
-| `public.audit_log` | Registre de creació de lots (`CREAR_LOT`) i moviments (`MOURE_ANIMALS_LOT`) |
+| `public.audit_log` | Registre de creació de lots (`CREAR_LOT`), eliminació (`ELIMINAR_LOT`) i moviments (`MOURE_ANIMALS_LOT`) |
 
 ---
 
@@ -103,6 +104,7 @@ Tota l'operació (per a tots els animals seleccionats) s'executa en una **única
 | `src/lib/validators/lots.ts` | Schemas Zod: crear lot, moure animals |
 | `src/lib/db/queries/lots.ts` | Totes les queries: llistat amb recompte, detall, crear, moure |
 | `src/app/api/lots/route.ts` | GET (llistat) i POST (crear lot) |
+| `src/app/api/lots/[id]/route.ts` | DELETE (eliminar lot) |
 | `src/app/api/lots/[id]/animals/route.ts` | GET (animals d'un lot) |
 | `src/app/api/lots/moure/route.ts` | POST (moviment, endpoint compartit) |
 | `src/hooks/useMoureAnimals.ts` | Hook compartit per l'enviament del moviment |

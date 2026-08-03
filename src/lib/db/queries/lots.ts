@@ -103,6 +103,36 @@ export async function crearLot(
 }
 
 /**
+ * Elimina un lot, sempre que no tingui cap animal actiu assignat.
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @param id - Id del lot a eliminar
+ * @returns Promise que es resol un cop eliminat
+ *
+ * @throws Error amb missatge clar si encara té animals actius
+ * assignats — cal moure'ls a un altre lot primer (mateix criteri que
+ * eliminarCort/eliminarZona a src/lib/db/queries/infraestructura.ts).
+ * @remarks Les distribucions ja tancades (historial d'animals que ja
+ * han passat per aquest lot) no bloquegen l'eliminació: `lot_id`
+ * queda a NULL per a elles (`ON DELETE SET NULL` a la BD) — es perd
+ * l'etiqueta del lot en aquest historial, no la resta de la traça.
+ * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function eliminarLot(ctx: TenantContext, id: number): Promise<void> {
+  const actius = await queryTenant<{ count: string }>(
+    ctx,
+    `SELECT COUNT(*) AS count FROM distribucio_animals WHERE lot_id = $1 AND data_sortida IS NULL`,
+    [id]
+  )
+  if (Number(actius[0].count) > 0) {
+    throw new Error('No es pot eliminar: encara hi ha animals assignats a aquest lot')
+  }
+
+  await queryTenant(ctx, `DELETE FROM lots WHERE id = $1`, [id])
+}
+
+/**
  * Mou un o més animals de lot i/o cort/nau, tancant la seva
  * distribució actual i obrint-ne una de nova.
  *
