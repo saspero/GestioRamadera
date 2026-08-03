@@ -171,7 +171,7 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
               </thead>
               <tbody className="text-gray-700">
                 <tr><td className="py-0.5">dib</td><td className="py-0.5">Sí</td></tr>
-                <tr><td className="py-0.5">data_naixement</td><td className="py-0.5">No (AAAA-MM-DD)</td></tr>
+                <tr><td className="py-0.5">data_naixement</td><td className="py-0.5">No (AAAA-MM-DD o DD/MM/AAAA)</td></tr>
                 <tr><td className="py-0.5">sexe</td><td className="py-0.5">No (Mascle/Femella)</td></tr>
                 <tr><td className="py-0.5">lot_nom</td><td className="py-0.5">No</td></tr>
               </tbody>

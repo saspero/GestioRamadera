@@ -22,6 +22,20 @@ type EstatParsing = 'idle' | 'parsejant' | 'comprovant' | 'llest' | 'error'
 
 const CAPÇALERA_ESPERADA = ['dib', 'data_naixement', 'sexe']
 
+/**
+ * Normalitza data_naixement de DD/MM/AAAA a AAAA-MM-DD (format que
+ * espera filaAltaMassivaSchema). Si ja ve en AAAA-MM-DD, o no coincideix
+ * amb cap dels dos formats, es retorna tal qual — en aquest últim cas
+ * el validador zod ja generarà l'error de format corresponent.
+ */
+function normalitzarDataNaixement(valor: string): string {
+  const v = valor.trim()
+  const match = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (!match) return v
+  const [, dia, mes, any] = match
+  return `${any}-${mes.padStart(2, '0')}-${dia.padStart(2, '0')}`
+}
+
 type Assignacio = {
   racaId?: number
   lotId: number | null
@@ -87,7 +101,7 @@ export function useAltaMassiva() {
 
     Papa.parse<Record<string, string>>(file, {
       header: true,
-      skipEmptyLines: true,
+      skipEmptyLines: 'greedy',
       transformHeader: (h) => h.trim().toLowerCase(),
       complete: async (results) => {
         const capçaleraRebuda = results.meta.fields ?? []
@@ -102,7 +116,11 @@ export function useAltaMassiva() {
         }
 
         const dibsVistos = new Set<string>()
-        const filesValidades: FilaPrevisualitzacio[] = results.data.map((dades, idx) => {
+        const filesValidades: FilaPrevisualitzacio[] = results.data.map((filaOriginal: Record<string, string>, idx: number) => {
+          const dades: Record<string, string> = {
+            ...filaOriginal,
+            data_naixement: normalitzarDataNaixement(filaOriginal.data_naixement ?? ''),
+          }
           const parsed = filaAltaMassivaSchema.safeParse(dades)
           const dib = dades.dib?.trim()
 
