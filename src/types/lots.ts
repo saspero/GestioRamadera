@@ -26,16 +26,19 @@ export type AnimalDelLot = {
 }
 
 /**
- * Payload per moure un o més animals de lot i/o cort.
- * @remarks lotDestiId i cortDestiId són tots dos opcionals (agost
- * 2026): si s'omet un, cada animal manté el seu valor actual per a
- * aquell camp — permet moure només de cort sense canviar de lot, i
- * viceversa. Cal que com a mínim un dels dos s'especifiqui.
+ * Payload per moure un o més animals de lot i/o cort/nau.
+ * @remarks lotDestiId, cortDestiId i zonaDestiId són tots opcionals
+ * (agost 2026): si s'omet un, cada animal manté el seu valor actual
+ * per a aquell camp — permet moure només de cort sense canviar de
+ * lot, i viceversa. Cal que com a mínim un dels tres s'especifiqui.
+ * `cortDestiId` i `zonaDestiId` són excloents (mai els dos alhora).
  */
 export type MoureAnimalsInput = {
   animalIds: number[]
   /** Si s'omet, cada animal manté el seu lot actual. */
   lotDestiId?: number
-  /** Si s'omet, cada animal manté la seva cort actual. */
+  /** Si s'omet, cada animal manté la seva cort/nau actual. Excloent amb zonaDestiId. */
   cortDestiId?: number
+  /** Assigna l'animal directament a la nau, sense cort concreta. Excloent amb cortDestiId. */
+  zonaDestiId?: number
 }

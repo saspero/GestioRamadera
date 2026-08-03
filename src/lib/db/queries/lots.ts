@@ -72,7 +72,7 @@ export async function getAnimalsDelLot(
      FROM distribucio_animals da
      JOIN animals a ON a.id = da.animal_id AND a.estat_actiu = TRUE
      LEFT JOIN corts c ON c.id = da.cort_id
-     LEFT JOIN zones_infraestructura z ON z.id = c.zona_id
+     LEFT JOIN zones_infraestructura z ON z.id = COALESCE(c.zona_id, da.zona_id)
      LEFT JOIN races_cataleg r ON r.id = a.raca_id
      WHERE da.lot_id = $1 AND da.data_sortida IS NULL
      ORDER BY a.dib`,
@@ -103,11 +103,11 @@ export async function crearLot(
 }
 
 /**
- * Mou un o més animals de lot i/o cort, tancant la seva distribució
- * actual i obrint-ne una de nova.
+ * Mou un o més animals de lot i/o cort/nau, tancant la seva
+ * distribució actual i obrint-ne una de nova.
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
- * @param params - Animals a moure, lot de destí opcional, i cort de destí opcional
+ * @param params - Animals a moure, lot de destí opcional, i cort o nau de destí opcional
  * @returns Nombre d'animals moguts
  *
  * @remarks Control d'accés: Admin i Veterinari.
@@ -115,12 +115,17 @@ export async function crearLot(
  * secció 3.3 (Flux de Canvi de Lot): per cada animal, es tanca la
  * distribucio_animals activa (data_sortida = avui) i se'n crea una
  * de nova amb el lot destí (l'actual si no se n'especifica un de nou)
- * i la cort (l'actual si no se n'especifica una de nova).
+ * i la cort/nau (l'actual si no se n'especifica una de nova).
  * @remarks FIX (agost 2026): `lotDestiId` ara és opcional — abans
  * calia sempre triar un lot nou, fent impossible moure un animal
  * només de cort mantenint el mateix lot. Ara `lot_id` es resol amb
  * `COALESCE($2::integer, lot_id)`, exactament igual que ja es feia
  * amb `cort_id`.
+ * @remarks `cortDestiId`/`zonaDestiId` excloents (agost 2026, validat
+ * pel zod schema): triar una cort esborra la zona directa de
+ * l'animal (i viceversa) — mai queden informades alhora. Si cap dels
+ * dos s'especifica, l'animal manté la seva cort/zona actual
+ * (`ELSE cort_id`/`ELSE zona_id` de la CASE).
  * @remarks Multitenancy: aïllat via queryTenant/search_path. Tota
  * l'operació s'executa en una única crida a queryTenant (una sola
  * transacció BEGIN/COMMIT) — si qualsevol animal fallés, tot el
@@ -129,7 +134,12 @@ export async function crearLot(
  */
 export async function moureAnimalsDeLot(
   ctx: TenantContext,
-  params: { animalIds: number[]; lotDestiId?: number; cortDestiId?: number }
+  params: {
+    animalIds: number[]
+    lotDestiId?: number
+    cortDestiId?: number
+    zonaDestiId?: number
+  }
 ): Promise<{ nombreMoguts: number }> {
   const rows = await queryTenant<{ animal_id: number }>(
     ctx,
@@ -138,20 +148,34 @@ export async function moureAnimalsDeLot(
        SET data_sortida = CURRENT_DATE
        WHERE animal_id = ANY($1::integer[])
          AND data_sortida IS NULL
-       RETURNING animal_id, lot_id, cort_id
+       RETURNING animal_id, lot_id, cort_id, zona_id
      ),
      nova_distribucio AS (
-       INSERT INTO distribucio_animals (animal_id, lot_id, cort_id, data_entrada)
+       INSERT INTO distribucio_animals (animal_id, lot_id, cort_id, zona_id, data_entrada)
        SELECT
          animal_id,
          COALESCE($2::integer, lot_id),
-         COALESCE($3::integer, cort_id),
+         CASE
+           WHEN $3::integer IS NOT NULL THEN $3::integer
+           WHEN $4::integer IS NOT NULL THEN NULL
+           ELSE cort_id
+         END,
+         CASE
+           WHEN $3::integer IS NOT NULL THEN NULL
+           WHEN $4::integer IS NOT NULL THEN $4::integer
+           ELSE zona_id
+         END,
          CURRENT_DATE
        FROM tancament
        RETURNING animal_id
      )
      SELECT animal_id FROM nova_distribucio`,
-    [params.animalIds, params.lotDestiId ?? null, params.cortDestiId ?? null]
+    [
+      params.animalIds,
+      params.lotDestiId ?? null,
+      params.cortDestiId ?? null,
+      params.zonaDestiId ?? null,
+    ]
   )
 
   return { nombreMoguts: rows.length }

@@ -5,14 +5,26 @@ import { z } from 'zod'
  * docs/08_modul_llistat_actius.md, secció 0 — el DIB i el crotal
  * físic a l'orella són la mateixa dada, no dos camps separats).
  */
+/**
+ * @remarks `cortId`/`zonaId` (agost 2026, decisió confirmada amb
+ * l'usuari): abans `cortId` era sempre obligatori. Ara n'hi ha prou
+ * amb triar la nau (`zonaId`) — la cort concreta és opcional i es pot
+ * assignar més endavant des de "Moure animals". El `.refine` exigeix
+ * exactament un dels dos, mai els dos alhora (reflecteix el CHECK
+ * `distribucio_cort_o_zona_check` de la BD).
+ */
 export const crearAnimalSchema = z.object({
   dib:           z.string().trim().min(1, 'DIB obligatori').max(50, 'DIB massa llarg'),
   racaId:        z.number().int().positive({ message: 'Cal seleccionar una raça' }).optional(),
   dataNaixement: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format AAAA-MM-DD').optional().or(z.literal('')),
   sexe:          z.enum(['Mascle', 'Femella']).optional().or(z.literal('')),
   lotId:         z.number().int().positive({ message: 'Cal seleccionar un lot' }),
-  cortId:        z.number().int().positive({ message: 'Cal seleccionar una cort' }),
-})
+  cortId:        z.number().int().positive().optional(),
+  zonaId:        z.number().int().positive().optional(),
+}).refine(
+  (data) => (data.cortId !== undefined) !== (data.zonaId !== undefined),
+  { message: 'Cal seleccionar una nau (i, opcionalment, una cort concreta)', path: ['zonaId'] }
+)
 
 export const actualitzarPesSchema = z.object({
   animalId: z.number().int().positive(),
@@ -50,15 +62,21 @@ export const filaAltaMassivaSchema = z.object({
  * @remarks `racaId` opcional des de juliol 2026 (decisió confirmada
  * amb l'usuari) — abans era obligatori a l'alta massiva, tot i que
  * ja era opcional a l'alta individual (crearAnimalSchema).
+ * @remarks `cortId`/`zonaId` (agost 2026): mateix criteri que
+ * crearAnimalSchema — exactament un dels dos, mai els dos alhora.
  */
 export const assignacioBaseSchema = z.object({
   racaId: z.number().int().positive().optional(),
   lotId: z.number().int().positive().nullable(),
   lotNouNom: z.string().trim().min(1).max(100).nullable(),
-  cortId: z.number().int().positive({ message: 'Cal seleccionar una cort' }),
+  cortId: z.number().int().positive().optional(),
+  zonaId: z.number().int().positive().optional(),
 }).refine(
   (data) => data.lotId !== null || (data.lotNouNom !== null && data.lotNouNom.length > 0),
   { message: 'Cal seleccionar un lot existent o indicar el nom d\'un lot nou' }
+).refine(
+  (data) => (data.cortId !== undefined) !== (data.zonaId !== undefined),
+  { message: 'Cal seleccionar una nau (i, opcionalment, una cort concreta)', path: ['zonaId'] }
 )
 
 /**

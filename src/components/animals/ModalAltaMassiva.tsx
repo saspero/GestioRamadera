@@ -8,7 +8,8 @@ import { Modal } from '@/components/ui/Modal'
 type Catalegs = {
   races: { id: number; nomRaca: string }[]
   lots: { id: number; nomLot: string }[]
-  corts: { id: number; codiCort: string; nomZona: string }[]
+  zones: { id: number; nom: string }[]
+  corts: { id: number; codiCort: string; nomZona: string; zonaId: number }[]
 }
 
 type ModalAltaMassivaProps = {
@@ -70,6 +71,7 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
   const [lotMode, setLotMode] = useState<'existent' | 'nou'>('existent')
   const [lotId, setLotId] = useState<number | ''>('')
   const [lotNouNom, setLotNouNom] = useState('')
+  const [zonaId, setZonaId] = useState<number | ''>('')
   const [cortId, setCortId] = useState<number | ''>('')
   const inputFileRef = useRef<HTMLInputElement>(null)
 
@@ -77,8 +79,38 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
     fetch('/api/animals/catalegs')
       .then((res) => res.json())
       .then(setCatalegs)
-      .catch(() => setCatalegs({ races: [], lots: [], corts: [] }))
+      .catch(() => setCatalegs({ races: [], lots: [], zones: [], corts: [] }))
   }, [])
+
+  const cortsDeLaNau = zonaId === '' ? [] : (catalegs?.corts.filter((c) => c.zonaId === zonaId) ?? [])
+
+  // Proposa com a "lot per defecte" el primer lot_nom trobat al fitxer
+  // (si n'hi ha més d'un al document, es proposa el primer que es troba).
+  // Si el nom no coincideix amb cap lot existent, es proposa crear-ne un
+  // de nou amb aquell nom. Només actua si l'usuari encara no ha triat
+  // res manualment (lotId i lotNouNom en blanc).
+  useEffect(() => {
+    if (!catalegs || files.length === 0) return
+    if (lotId !== '' || lotNouNom.trim() !== '') return
+
+    const primerLotFitxer = files
+      .map((f) => f.dades.lot_nom?.trim())
+      .find((nom): nom is string => !!nom)
+
+    if (!primerLotFitxer) return
+
+    const lotExistent = catalegs.lots.find(
+      (l) => l.nomLot.trim().toLowerCase() === primerLotFitxer.toLowerCase()
+    )
+
+    if (lotExistent) {
+      setLotMode('existent')
+      setLotId(lotExistent.id)
+    } else {
+      setLotMode('nou')
+      setLotNouNom(primerLotFitxer)
+    }
+  }, [files, catalegs, lotId, lotNouNom])
 
   const filesValides = files.filter((f) => f.estat === 'valida' && !f.omesa)
   const teFilesBloquejades = files.some((f) => f.estat === 'duplicat_intern' || f.estat === 'error')
@@ -88,20 +120,35 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
     if (file) processarFitxer(file)
   }
 
+  function handleReiniciar() {
+    setLotMode('existent')
+    setLotId('')
+    setLotNouNom('')
+    setZonaId('')
+    setCortId('')
+    reiniciar()
+  }
+
+  function handleCanviZona(valor: number | '') {
+    setZonaId(valor)
+    setCortId('')
+  }
+
   function handleConfirmar() {
-    if (cortId === '') return
+    if (zonaId === '') return
     confirmarImportacio({
       racaId: racaId !== '' ? Number(racaId) : undefined,
       lotId: lotMode === 'existent' && lotId !== '' ? Number(lotId) : null,
       lotNouNom: lotMode === 'nou' && lotNouNom.trim() ? lotNouNom.trim() : null,
-      cortId: Number(cortId),
+      cortId: cortId !== '' ? Number(cortId) : undefined,
+      zonaId: cortId === '' ? Number(zonaId) : undefined,
     })
   }
 
   const potConfirmar =
     filesValides.length > 0 &&
     !teFilesBloquejades &&
-    cortId !== '' &&
+    zonaId !== '' &&
     (lotMode === 'existent' ? lotId !== '' : lotNouNom.trim().length > 0)
 
   const peu = (
@@ -118,7 +165,7 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
         <>
           {files.length > 0 && (
             <button
-              onClick={reiniciar}
+              onClick={handleReiniciar}
               className="px-4 py-2.5 text-gray-700 hover:bg-gray-100 font-medium rounded-lg min-h-[44px]"
             >
               Tornar a començar
@@ -330,18 +377,40 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Cort / Nau de destí</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nau de destí *</label>
                 <select
-                  value={cortId}
-                  onChange={(e) => setCortId(e.target.value ? Number(e.target.value) : '')}
+                  value={zonaId}
+                  onChange={(e) => handleCanviZona(e.target.value ? Number(e.target.value) : '')}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
                 >
-                  <option value="">Selecciona una cort</option>
-                  {catalegs?.corts.map((c) => (
-                    <option key={c.id} value={c.id}>{c.nomZona} — {c.codiCort}</option>
+                  <option value="">Selecciona una nau</option>
+                  {catalegs?.zones.map((z) => (
+                    <option key={z.id} value={z.id}>{z.nom}</option>
                   ))}
                 </select>
               </div>
+
+              {zonaId !== '' && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Cort
+                    <span className="font-normal text-gray-400"> (opcional)</span>
+                  </label>
+                  <select
+                    value={cortId}
+                    onChange={(e) => setCortId(e.target.value ? Number(e.target.value) : '')}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                  >
+                    <option value="">Sense cort concreta (tota la nau)</option>
+                    {cortsDeLaNau.map((c) => (
+                      <option key={c.id} value={c.id}>{c.codiCort}</option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Si no en selecciones cap, els animals queden assignats a la nau i podràs repartir-los per corts més endavant.
+                  </p>
+                </div>
+              )}
 
               {errorGeneral && (
                 <p className="text-sm text-red-600 bg-red-50 rounded-md px-3 py-2">

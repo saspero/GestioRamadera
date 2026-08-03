@@ -11,7 +11,8 @@ import { toastExit, toastError } from '@/lib/toast/toastHelpers'
 type Catalegs = {
   races: { id: number; nomRaca: string }[]
   lots: { id: number; nomLot: string }[]
-  corts: { id: number; codiCort: string; nomZona: string }[]
+  zones: { id: number; nom: string }[]
+  corts: { id: number; codiCort: string; nomZona: string; zonaId: number }[]
 }
 
 type ModalAltaIndividualProps = {
@@ -48,7 +49,15 @@ export function ModalAltaIndividual({ onTancar, onAltaCompletada }: ModalAltaInd
   const [dataNaixement, setDataNaixement] = useState('')
   const [sexe, setSexe] = useState<'' | 'Mascle' | 'Femella'>('')
   const [lotId, setLotId] = useState<number | ''>('')
+  const [zonaId, setZonaId] = useState<number | ''>('')
   const [cortId, setCortId] = useState<number | ''>('')
+
+  function handleCanviZona(valor: number | '') {
+    setZonaId(valor)
+    setCortId('')
+  }
+
+  const cortsDeLaNau = zonaId === '' ? [] : (catalegs?.corts.filter((c) => c.zonaId === zonaId) ?? [])
 
   const mutacio = useMutation({
     mutationFn: async () => {
@@ -61,7 +70,8 @@ export function ModalAltaIndividual({ onTancar, onAltaCompletada }: ModalAltaInd
           dataNaixement: dataNaixement || undefined,
           sexe: sexe || undefined,
           lotId,
-          cortId,
+          cortId: cortId !== '' ? cortId : undefined,
+          zonaId: cortId === '' ? zonaId : undefined,
         }),
       })
       const json = await res.json()
@@ -76,7 +86,7 @@ export function ModalAltaIndividual({ onTancar, onAltaCompletada }: ModalAltaInd
     onError: (err) => toastError(err, 'Error en donar d\'alta l\'animal'),
   })
 
-  const potConfirmar = dib.trim().length > 0 && lotId !== '' && cortId !== ''
+  const potConfirmar = dib.trim().length > 0 && lotId !== '' && zonaId !== ''
 
   const peu = mutacio.isSuccess ? (
     <button
@@ -181,20 +191,40 @@ export function ModalAltaIndividual({ onTancar, onAltaCompletada }: ModalAltaInd
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Cort / Nau *</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Nau *</label>
             <select
-              value={cortId}
-              onChange={(e) => setCortId(e.target.value ? Number(e.target.value) : '')}
+              value={zonaId}
+              onChange={(e) => handleCanviZona(e.target.value ? Number(e.target.value) : '')}
               required
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
               disabled={mutacio.isPending}
             >
-              <option value="">Selecciona una cort</option>
-              {catalegs?.corts.map((c) => (
-                <option key={c.id} value={c.id}>{c.nomZona} — {c.codiCort}</option>
+              <option value="">Selecciona una nau</option>
+              {catalegs?.zones.map((z) => (
+                <option key={z.id} value={z.id}>{z.nom}</option>
               ))}
             </select>
           </div>
+
+          {zonaId !== '' && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Cort
+                <span className="font-normal text-gray-400"> (opcional)</span>
+              </label>
+              <select
+                value={cortId}
+                onChange={(e) => setCortId(e.target.value ? Number(e.target.value) : '')}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                disabled={mutacio.isPending}
+              >
+                <option value="">Sense cort concreta (tota la nau)</option>
+                {cortsDeLaNau.map((c) => (
+                  <option key={c.id} value={c.id}>{c.codiCort}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {mutacio.isError && (
             <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-md px-3 py-2">

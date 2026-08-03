@@ -8,7 +8,15 @@ import { ModalAccions } from '@/components/ui/ModalAccions'
 import { queryKeys } from '@/lib/query/queryKeys'
 
 type LotOpcio = { id: number; nomLot: string }
-type CortOpcio = { id: number; codiCort: string; nomZona: string }
+type ZonaOpcio = { id: number; nom: string }
+type CortOpcio = { id: number; codiCort: string; nomZona: string; zonaId: number }
+
+type Catalegs = {
+  races: { id: number; nomRaca: string }[]
+  lots: { id: number; nomLot: string }[]
+  zones: ZonaOpcio[]
+  corts: CortOpcio[]
+}
 
 type ModalMoureAnimalsProps = {
   animalIds: number[]
@@ -28,11 +36,17 @@ type ModalMoureAnimalsProps = {
  * @returns Modal amb desplegables de lot destí i cort destí opcional
  *
  * @remarks MIGRACIÓ REACT QUERY: lots (queryKeys.lots.llistat) i
- * corts (queryKeys.animals.catalegs, compartit amb ModalAltaMassiva
- * i ModalAltaIndividual) es carreguen amb useQuery — si un altre
- * modal ja els ha demanat recentment, s'obtenen de cache sense una
- * nova petició. La invalidació de queryKeys.animals.all/lots.all en
- * confirmar el moviment ja la fa useMoureAnimals() internament.
+ * catàlegs de zones/corts (queryKeys.animals.catalegs, compartit amb
+ * ModalAltaMassiva i ModalAltaIndividual) es carreguen amb useQuery —
+ * si un altre modal ja els ha demanat recentment, s'obtenen de cache
+ * sense una nova petició. Es demana l'objecte sencer (no només
+ * `.corts`, com abans) perquè totes les vistes que comparteixen
+ * aquesta queryKey han de fer servir el mateix queryFn — react-query
+ * només en manté un per clau, i barrejar-ne un que retorna l'objecte
+ * complet amb un altre que ja extreu `.corts` provocaria que un dels
+ * dos rebés una forma de dades inesperada. La invalidació de
+ * queryKeys.animals.all/lots.all en confirmar el moviment ja la fa
+ * useMoureAnimals() internament.
  * @remarks Component compartit: es munta tant des de
  * src/app/(app)/lots/page.tsx com des de
  * src/components/animals/TaulaAnimals.tsx.
@@ -51,17 +65,26 @@ export function ModalMoureAnimals({
     queryKey: queryKeys.lots.llistat,
     queryFn: () => fetch('/api/lots').then((res) => res.json()).then((json) => json.lots ?? []),
   })
-  const { data: corts = [] } = useQuery<CortOpcio[]>({
+  const { data: catalegs } = useQuery<Catalegs>({
     queryKey: queryKeys.animals.catalegs,
-    queryFn: () => fetch('/api/animals/catalegs').then((res) => res.json()).then((json) => json.corts ?? []),
+    queryFn: () => fetch('/api/animals/catalegs').then((res) => res.json()),
   })
+  const zones = catalegs?.zones ?? []
+  const corts = catalegs?.corts ?? []
 
   const [lotDestiId, setLotDestiId] = useState<number | ''>('')
-  const [canviarCort, setCanviarCort] = useState(false)
+  const [canviarUbicacio, setCanviarUbicacio] = useState(false)
+  const [zonaDestiId, setZonaDestiId] = useState<number | ''>('')
   const [cortDestiId, setCortDestiId] = useState<number | ''>('')
 
   const lotsDisponibles = lots.filter((l) => l.id !== lotOrigenId)
-  const potConfirmar = lotDestiId !== '' && (!canviarCort || cortDestiId !== '')
+  const cortsDeLaNau = zonaDestiId === '' ? [] : corts.filter((c) => c.zonaId === zonaDestiId)
+  const potConfirmar = lotDestiId !== '' && (!canviarUbicacio || zonaDestiId !== '')
+
+  function handleCanviZona(valor: number | '') {
+    setZonaDestiId(valor)
+    setCortDestiId('')
+  }
 
   async function handleConfirmar() {
     if (lotDestiId === '') return
@@ -69,7 +92,8 @@ export function ModalMoureAnimals({
       await moureAnimals({
         animalIds,
         lotDestiId: Number(lotDestiId),
-        cortDestiId: canviarCort && cortDestiId !== '' ? Number(cortDestiId) : undefined,
+        cortDestiId: canviarUbicacio && cortDestiId !== '' ? Number(cortDestiId) : undefined,
+        zonaDestiId: canviarUbicacio && cortDestiId === '' && zonaDestiId !== '' ? Number(zonaDestiId) : undefined,
       })
       onMogut()
     } catch {
@@ -114,31 +138,59 @@ export function ModalMoureAnimals({
         <label className="flex items-center gap-2 text-sm text-gray-700">
           <input
             type="checkbox"
-            checked={canviarCort}
-            onChange={(e) => setCanviarCort(e.target.checked)}
+            checked={canviarUbicacio}
+            onChange={(e) => {
+              setCanviarUbicacio(e.target.checked)
+              if (!e.target.checked) {
+                setZonaDestiId('')
+                setCortDestiId('')
+              }
+            }}
             disabled={estat === 'enviant'}
           />
-          Canviar també la cort de destí
+          Canviar també la nau/cort de destí
         </label>
 
-        {canviarCort && (
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Cort de destí *</label>
-            <select
-              value={cortDestiId}
-              onChange={(e) => setCortDestiId(e.target.value ? Number(e.target.value) : '')}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
-              disabled={estat === 'enviant'}
-            >
-              <option value="">Selecciona una cort</option>
-              {corts.map((c) => (
-                <option key={c.id} value={c.id}>{c.nomZona} — {c.codiCort}</option>
-              ))}
-            </select>
-            <p className="text-xs text-gray-400 mt-1">
-              Si no en selecciones cap, cada animal mantindrà la seva cort actual.
-            </p>
-          </div>
+        {canviarUbicacio && (
+          <>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Nau de destí *</label>
+              <select
+                value={zonaDestiId}
+                onChange={(e) => handleCanviZona(e.target.value ? Number(e.target.value) : '')}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                disabled={estat === 'enviant'}
+              >
+                <option value="">Selecciona una nau</option>
+                {zones.map((z) => (
+                  <option key={z.id} value={z.id}>{z.nom}</option>
+                ))}
+              </select>
+            </div>
+
+            {zonaDestiId !== '' && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Cort
+                  <span className="font-normal text-gray-400"> (opcional)</span>
+                </label>
+                <select
+                  value={cortDestiId}
+                  onChange={(e) => setCortDestiId(e.target.value ? Number(e.target.value) : '')}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                  disabled={estat === 'enviant'}
+                >
+                  <option value="">Sense cort concreta (tota la nau)</option>
+                  {cortsDeLaNau.map((c) => (
+                    <option key={c.id} value={c.id}>{c.codiCort}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-400 mt-1">
+                  Si no en selecciones cap, els animals queden assignats a la nau, sense cort concreta.
+                </p>
+              </div>
+            )}
+          </>
         )}
 
         {errorMsg && (

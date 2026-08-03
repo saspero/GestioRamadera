@@ -19,9 +19,12 @@ import type {
  * @remarks Comptadors afegits juliol 2026 (decisió confirmada amb
  * l'usuari): es calculen de baix a dalt — el de cada cort ve d'una
  * única query agregada (`GROUP BY cort_id`); el de cada zona és la
- * suma dels seus corts; el de cada ubicació és la suma de les seves
- * zones. No es fa cap query addicional per nivell, tot en memòria a
- * partir de la mateixa consulta de comptatge per cort.
+ * suma dels seus corts MÉS els animals assignats directament a la
+ * zona sense cort concreta (`GROUP BY zona_id WHERE cort_id IS NULL`,
+ * agost 2026 — vegeu distribucio_animals.zona_id); el de cada
+ * ubicació és la suma de les seves zones. No es fa cap query
+ * addicional per nivell, tot en memòria a partir de les mateixes
+ * consultes de comptatge per cort i per zona.
  * @remarks Control d'accés: lectura per a Admin i Veterinari
  * (docs/13_modul_granja_corts.md).
  * @remarks Multitenancy: aïllat via queryTenant/search_path. Quatre
@@ -33,7 +36,7 @@ import type {
 export async function getJerarquiaCompleta(
   ctx: TenantContext
 ): Promise<UbicacioAmbJerarquia[]> {
-  const [ubicacions, zones, corts, comptadorsPerCort] = await Promise.all([
+  const [ubicacions, zones, corts, comptadorsPerCort, comptadorsPerZona] = await Promise.all([
     queryTenant<Ubicacio>(
       ctx,
       `SELECT id, nom, codi_pastura_extensiu AS "codiPasturaExtensiu"
@@ -57,9 +60,17 @@ export async function getJerarquiaCompleta(
        WHERE data_sortida IS NULL AND cort_id IS NOT NULL
        GROUP BY cort_id`
     ),
+    queryTenant<{ zonaId: number; count: string }>(
+      ctx,
+      `SELECT zona_id AS "zonaId", COUNT(*) AS count
+       FROM distribucio_animals
+       WHERE data_sortida IS NULL AND cort_id IS NULL AND zona_id IS NOT NULL
+       GROUP BY zona_id`
+    ),
   ])
 
   const comptadorPerCortId = new Map(comptadorsPerCort.map((c) => [c.cortId, Number(c.count)]))
+  const comptadorPerZonaId = new Map(comptadorsPerZona.map((z) => [z.zonaId, Number(z.count)]))
 
   return ubicacions.map((ubicacio) => {
     const zonesAmbComptador = zones
@@ -70,7 +81,9 @@ export async function getJerarquiaCompleta(
           .map((cort) => ({ ...cort, nombreAnimals: comptadorPerCortId.get(cort.id) ?? 0 }))
         return {
           ...zona,
-          nombreAnimals: cortsAmbComptador.reduce((suma, c) => suma + c.nombreAnimals, 0),
+          nombreAnimals:
+            cortsAmbComptador.reduce((suma, c) => suma + c.nombreAnimals, 0) +
+            (comptadorPerZonaId.get(zona.id) ?? 0),
           corts: cortsAmbComptador,
         }
       })

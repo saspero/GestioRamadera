@@ -65,12 +65,13 @@ export async function getLotsActius(ctx: TenantContext): Promise<LotActiuBlock[]
     ctx,
     `
     WITH animals_per_lot_zona AS (
-      -- Animals actius, amb el seu lot i la zona física on són (via cort)
+      -- Animals actius, amb el seu lot i la zona física on són (via
+      -- cort, o directament via da.zona_id si encara no tenen cort)
       SELECT
         l.id            AS lot_id,
         l.nom_lot,
         l.data_creacio,
-        c.zona_id,
+        COALESCE(c.zona_id, da.zona_id) AS zona_id,
         da.animal_id
       FROM lots l
       JOIN distribucio_animals da ON da.lot_id = l.id AND da.data_sortida IS NULL

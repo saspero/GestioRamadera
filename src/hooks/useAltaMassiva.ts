@@ -40,7 +40,9 @@ type Assignacio = {
   racaId?: number
   lotId: number | null
   lotNouNom: string | null
-  cortId: number
+  /** Excloent amb zonaId: cal triar l'un o l'altre, mai els dos. */
+  cortId?: number
+  zonaId?: number
 }
 
 /**

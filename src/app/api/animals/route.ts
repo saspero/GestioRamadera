@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const { dib, racaId, dataNaixement, sexe, lotId, cortId } = parsed.data
+    const { dib, racaId, dataNaixement, sexe, lotId, cortId, zonaId } = parsed.data
 
     let resultat
     try {
@@ -94,6 +94,7 @@ export async function POST(request: NextRequest) {
         sexe: (sexe || undefined) as 'Mascle' | 'Femella' | undefined,
         lotId,
         cortId,
+        zonaId,
       })
     } catch (dbError) {
       const isDuplicat =

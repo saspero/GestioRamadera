@@ -213,14 +213,19 @@ CREATE TABLE distribucio_animals (
     animal_id    INTEGER     NOT NULL REFERENCES animals(id)  ON DELETE RESTRICT,
     lot_id       INTEGER     REFERENCES lots(id)              ON DELETE SET NULL,
     cort_id      INTEGER     REFERENCES corts(id)             ON DELETE SET NULL,
+    zona_id      INTEGER     REFERENCES zones_infraestructura(id) ON DELETE SET NULL,
     data_entrada DATE        NOT NULL DEFAULT CURRENT_DATE,
     data_sortida DATE,
     creat_el     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT distribucio_dates_check CHECK (data_sortida IS NULL OR data_sortida >= data_entrada)
+    CONSTRAINT distribucio_dates_check CHECK (data_sortida IS NULL OR data_sortida >= data_entrada),
+    -- Un animal està ubicat via cort_id (nau implícita) O via zona_id
+    -- (nau directa, sense cort concreta encara) — mai els dos alhora.
+    CONSTRAINT distribucio_cort_o_zona_check CHECK (cort_id IS NULL OR zona_id IS NULL)
 );
 
 CREATE INDEX idx_distribucio_animal ON distribucio_animals(animal_id);
 CREATE INDEX idx_distribucio_lot    ON distribucio_animals(lot_id);
+CREATE INDEX idx_distribucio_zona   ON distribucio_animals(zona_id);
 CREATE INDEX idx_distribucio_activa ON distribucio_animals(animal_id) WHERE data_sortida IS NULL;
 
 COMMENT ON INDEX idx_distribucio_activa IS

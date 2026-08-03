@@ -9,16 +9,24 @@ export const crearLotSchema = z.object({
  * amb l'usuari): abans era obligatori, fent impossible moure un
  * animal a una altra cort sense canviar-lo també de lot. Si s'omet,
  * cada animal manté el seu lot actual (mateix patró que ja tenia
- * `cortDestiId`). El `.refine` exigeix que com a mínim un dels dos
- * canviï — un moviment que no canvia ni lot ni cort no té sentit.
+ * `cortDestiId`). El `.refine` exigeix que com a mínim un dels tres
+ * canviï — un moviment que no canvia ni lot, ni cort ni nau no té
+ * sentit.
+ * @remarks `cortDestiId`/`zonaDestiId` excloents (agost 2026): mai
+ * els dos alhora — moure a una nau concreta esborra la cort de
+ * l'animal (i viceversa).
  */
 export const moureAnimalsSchema = z.object({
   animalIds: z.array(z.number().int().positive()).min(1, 'Cal seleccionar almenys un animal'),
   lotDestiId: z.number().int().positive().optional(),
   cortDestiId: z.number().int().positive().optional(),
+  zonaDestiId: z.number().int().positive().optional(),
 }).refine(
-  (data) => data.lotDestiId !== undefined || data.cortDestiId !== undefined,
-  { message: 'Cal canviar el lot o la cort de destí' }
+  (data) => data.lotDestiId !== undefined || data.cortDestiId !== undefined || data.zonaDestiId !== undefined,
+  { message: 'Cal canviar el lot, la cort o la nau de destí' }
+).refine(
+  (data) => !(data.cortDestiId !== undefined && data.zonaDestiId !== undefined),
+  { message: 'Selecciona una cort o una nau, no els dos alhora', path: ['zonaDestiId'] }
 )
 
 export type CrearLotInput = z.infer<typeof crearLotSchema>

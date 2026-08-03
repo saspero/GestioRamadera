@@ -49,7 +49,7 @@ export async function getAnimalsActius(ctx: TenantContext): Promise<AnimalActiu[
      LEFT JOIN distribucio_animals da ON da.animal_id = a.id AND da.data_sortida IS NULL
      LEFT JOIN lots l                 ON l.id = da.lot_id
      LEFT JOIN corts c                ON c.id = da.cort_id
-     LEFT JOIN zones_infraestructura z ON z.id = c.zona_id
+     LEFT JOIN zones_infraestructura z ON z.id = COALESCE(c.zona_id, da.zona_id)
      LEFT JOIN ubicacions u           ON u.id = z.ubicacio_id
      LEFT JOIN races_cataleg r        ON r.id = a.raca_id
      WHERE a.estat_actiu = TRUE
@@ -97,7 +97,7 @@ export async function cercarPerDib(
      LEFT JOIN distribucio_animals da ON da.animal_id = a.id AND da.data_sortida IS NULL
      LEFT JOIN lots l                 ON l.id = da.lot_id
      LEFT JOIN corts c                ON c.id = da.cort_id
-     LEFT JOIN zones_infraestructura z ON z.id = c.zona_id
+     LEFT JOIN zones_infraestructura z ON z.id = COALESCE(c.zona_id, da.zona_id)
      LEFT JOIN ubicacions u           ON u.id = z.ubicacio_id
      LEFT JOIN races_cataleg r        ON r.id = a.raca_id
      WHERE a.estat_actiu = TRUE AND a.dib ILIKE $1
@@ -205,7 +205,7 @@ export async function getFitxaAnimal(
      LEFT JOIN distribucio_animals da ON da.animal_id = a.id AND da.data_sortida IS NULL
      LEFT JOIN lots l                 ON l.id = da.lot_id
      LEFT JOIN corts c                ON c.id = da.cort_id
-     LEFT JOIN zones_infraestructura z ON z.id = c.zona_id
+     LEFT JOIN zones_infraestructura z ON z.id = COALESCE(c.zona_id, da.zona_id)
      LEFT JOIN ubicacions u           ON u.id = z.ubicacio_id
      LEFT JOIN races_cataleg r        ON r.id = a.raca_id
      WHERE a.id = $1`,
@@ -341,20 +341,21 @@ export async function getLots(
 }
 
 /**
- * Llistat de corts existents amb el nom de la seva zona (per al
- * desplegable d'assignació base).
+ * Llistat de corts existents amb el nom i l'id de la seva zona (per
+ * al desplegable d'assignació base — el zonaId permet filtrar les
+ * corts disponibles un cop triada la nau).
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
- * @returns Array de corts amb el nom de zona per a context visual
+ * @returns Array de corts amb el nom i l'id de zona
  *
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
 export async function getCorts(
   ctx: TenantContext
-): Promise<{ id: number; codiCort: string; nomZona: string }[]> {
+): Promise<{ id: number; codiCort: string; nomZona: string; zonaId: number }[]> {
   return queryTenant(
     ctx,
-    `SELECT c.id, c.codi_cort AS "codiCort", z.nom AS "nomZona"
+    `SELECT c.id, c.codi_cort AS "codiCort", z.nom AS "nomZona", z.id AS "zonaId"
      FROM corts c
      JOIN zones_infraestructura z ON z.id = c.zona_id
      ORDER BY z.nom, c.codi_cort`
@@ -362,12 +363,38 @@ export async function getCorts(
 }
 
 /**
- * Crea un animal individual amb la seva distribució inicial (lot + cort).
+ * Llistat de naus (zones de tipus NAU_ANIMALS) disponibles per
+ * assignar-hi animals directament, sense triar encara una cort
+ * concreta.
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @returns Array de naus ordenades pel nom
+ *
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function getZonesNau(
+  ctx: TenantContext
+): Promise<{ id: number; nom: string }[]> {
+  return queryTenant(
+    ctx,
+    `SELECT id, nom FROM zones_infraestructura
+     WHERE tipus_zona = 'NAU_ANIMALS'
+     ORDER BY nom`
+  )
+}
+
+/**
+ * Crea un animal individual amb la seva distribució inicial (lot +
+ * cort o nau).
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @param params - Dades de l'animal i la seva ubicació inicial
  * @returns L'id de l'animal creat
  *
+ * @remarks `cortId`/`zonaId` són excloents (validat pel zod schema
+ * abans d'arribar aquí): si no es tria una cort concreta, l'animal
+ * s'assigna directament a la nau (`zonaId`) i se li podrà assignar
+ * una cort més endavant des de "Moure animals".
  * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
@@ -379,7 +406,8 @@ export async function crearAnimalIndividual(
     dataNaixement?: string
     sexe?: 'Mascle' | 'Femella'
     lotId: number
-    cortId: number
+    cortId?: number
+    zonaId?: number
   }
 ): Promise<{ id: number }> {
   const rows = await queryTenant<{ id: number }>(
@@ -390,8 +418,8 @@ export async function crearAnimalIndividual(
        RETURNING id
      ),
      nova_distribucio AS (
-       INSERT INTO distribucio_animals (animal_id, lot_id, cort_id, data_entrada)
-       SELECT id, $5, $6, CURRENT_DATE FROM nou_animal
+       INSERT INTO distribucio_animals (animal_id, lot_id, cort_id, zona_id, data_entrada)
+       SELECT id, $5, $6, $7, CURRENT_DATE FROM nou_animal
      )
      SELECT id FROM nou_animal`,
     [
@@ -400,7 +428,8 @@ export async function crearAnimalIndividual(
       params.dataNaixement ?? null,
       params.sexe ?? null,
       params.lotId,
-      params.cortId,
+      params.cortId ?? null,
+      params.zonaId ?? null,
     ]
   )
   return rows[0]
@@ -448,30 +477,21 @@ export async function resoldreLotsPerNom(
 
 /**
  * Importa un bloc d'animals de cop (alta massiva), amb assignació
- * base comuna (raça i cort) per a tots, i lot opcional per fila.
+ * base comuna (raça i cort/nau) per a tots, i lot opcional per fila.
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @param animals - Files ja validades del CSV; `lotId` opcional per fila
- * @param assignacio - Raça, lot per defecte i cort de destí
- * @returns Nombre d'animals creats
- *
- * @remarks Control d'accés: Admin únicament. Comprovat a l'endpoint.
- * @remarks Multitenancy: aïllat via queryTenant/search_path. Una
- * única transacció: si qualsevol INSERT falla, tot es desfà.
- * L'aparellament animal↔lot es fa per dib (únic dins la transacció).
- */
-/**
- * Importa un bloc d'animals de cop (alta massiva), amb assignació
- * base comuna (raça i cort) per a tots, i lot opcional per fila.
- *
- * @param ctx - Context del tenant (schema, usuari, rol)
- * @param animals - Files ja validades del CSV; `lotId` opcional per fila
- * @param assignacio - Raça (opcional), lot per defecte i cort de destí
+ * @param assignacio - Raça (opcional), lot per defecte, i cort o nau de destí
  * @returns Nombre d'animals creats
  *
  * @remarks `racaId` opcional des de juliol 2026 (decisió confirmada
  * amb l'usuari) — si no s'informa, els animals es creen sense raça
  * assignada (raca_id NULL), editable individualment després.
+ * @remarks `cortId`/`zonaId` excloents (agost 2026): si no es tria
+ * una cort concreta, tot el bloc s'assigna directament a la nau
+ * (`zonaId`) — útil per a un ramat nou on encara no s'ha decidit el
+ * repartiment intern. La cort es pot assignar més endavant amb
+ * "Moure animals".
  * @remarks Control d'accés: Admin únicament. Comprovat a l'endpoint.
  * @remarks Multitenancy: aïllat via queryTenant/search_path. Una
  * única transacció: si qualsevol INSERT falla, tot es desfà.
@@ -485,7 +505,13 @@ export async function importarAnimalsMassiu(
     sexe?: 'Mascle' | 'Femella'
     lotId?: number
   }[],
-  assignacio: { racaId?: number; lotId: number | null; lotNouNom: string | null; cortId: number }
+  assignacio: {
+    racaId?: number
+    lotId: number | null
+    lotNouNom: string | null
+    cortId?: number
+    zonaId?: number
+  }
 ): Promise<{ nombreCreats: number }> {
   let lotPerDefecte = assignacio.lotId
   if (lotPerDefecte === null) {
@@ -525,13 +551,21 @@ export async function importarAnimalsMassiu(
        JOIN files f ON f.dib = na.dib
      ),
      noves_distribucions AS (
-       INSERT INTO distribucio_animals (animal_id, lot_id, cort_id, data_entrada)
-       SELECT animal_id, lot_id, $6::integer, CURRENT_DATE
+       INSERT INTO distribucio_animals (animal_id, lot_id, cort_id, zona_id, data_entrada)
+       SELECT animal_id, lot_id, $6::integer, $7::integer, CURRENT_DATE
        FROM animals_amb_lot
        RETURNING animal_id, lot_id
      )
      SELECT animal_id, lot_id FROM noves_distribucions`,
-    [dibs, datesNaixement, sexes, lotsFinals, assignacio.racaId ?? null, assignacio.cortId]
+    [
+      dibs,
+      datesNaixement,
+      sexes,
+      lotsFinals,
+      assignacio.racaId ?? null,
+      assignacio.cortId ?? null,
+      assignacio.zonaId ?? null,
+    ]
   )
 
   return { nombreCreats: rows.length }
