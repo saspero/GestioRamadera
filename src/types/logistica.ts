@@ -117,6 +117,8 @@ export type Sitja = {
   zonaVinculadaId: number | null
   nomZonaVinculada: string | null
   estat: EstatMagatzem
+  /** Preu mitjà ponderat de compra per kg (agost 2026, mòdul de Costos). 0 si encara no s'ha registrat cap entrada amb preu. */
+  preuMitjaKg: number
 }
 
 /**
@@ -145,11 +147,15 @@ export type MagatzemFarratge = {
   zonaVinculadaId: number | null
   nomZonaVinculada: string | null
   estat: EstatMagatzem
+  /** Preu mitjà ponderat de compra per tona (agost 2026, mòdul de Costos). 0 si encara no s'ha registrat cap entrada amb preu. */
+  preuMitjaTona: number
 }
 
 export type FilaEntradaEstoc = {
   id: number
   quantitat: number
+  /** Cost total pagat per aquesta quantitat en aquest repartiment (agost 2026). 0 si es desconeix. */
+  preuTotal?: number
 }
 
 /** Payload per registrar una entrada d'estoc repartida entre diversos silos/magatzems. */

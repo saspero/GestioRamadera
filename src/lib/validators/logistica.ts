@@ -94,6 +94,8 @@ export const registrarEntradaEstocSchema = z.object({
       z.object({
         id: z.number().int().positive(),
         quantitat: z.number().positive({ message: 'La quantitat ha de ser superior a 0' }),
+        /** Cost total pagat per aquesta quantitat (agost 2026). 0 per defecte si es desconeix el preu. */
+        preuTotal: z.number().nonnegative({ message: 'El preu no pot ser negatiu' }).optional(),
       })
     )
     .min(1, 'Cal repartir la quantitat en almenys un magatzem'),

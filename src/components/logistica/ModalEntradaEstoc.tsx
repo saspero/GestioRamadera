@@ -14,7 +14,7 @@ type ModalEntradaEstocProps = {
   onRegistrat: () => void
 }
 
-type FilaRepartiment = { id: number | ''; quantitat: string }
+type FilaRepartiment = { id: number | ''; quantitat: string; preuTotal: string }
 
 /**
  * Modal per registrar una entrada d'estoc repartida manualment entre
@@ -46,11 +46,14 @@ type FilaRepartiment = { id: number | ''; quantitat: string }
  * sitges.
  * @remarks Control d'accés: només es munta des de pantalles ja
  * protegides per a Admin/Treballador.
+ * @remarks Preu (agost 2026, mòdul de Costos): cada fila té un camp
+ * opcional de preu pagat, amb el qual el servidor recalcula el preu
+ * mitjà ponderat de la sitja/magatzem. Deixar-lo buit equival a 0.
  */
 export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocProps) {
   const queryClient = useQueryClient()
   const [tipus, setTipus] = useState<TipusOrigen>('sitja')
-  const [files, setFiles] = useState<FilaRepartiment[]>([{ id: '', quantitat: '' }])
+  const [files, setFiles] = useState<FilaRepartiment[]>([{ id: '', quantitat: '', preuTotal: '' }])
 
   const { data: sitges = [] } = useQuery<Sitja[]>({
     queryKey: queryKeys.logistica.sitges,
@@ -73,7 +76,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
 
   function handleTipusChange(nouTipus: TipusOrigen) {
     setTipus(nouTipus)
-    setFiles([{ id: '', quantitat: '' }])
+    setFiles([{ id: '', quantitat: '', preuTotal: '' }])
     setTipusPinsoId('')
   }
 
@@ -84,7 +87,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
   }
 
   function afegirFila() {
-    setFiles((prev) => [...prev, { id: '', quantitat: '' }])
+    setFiles((prev) => [...prev, { id: '', quantitat: '', preuTotal: '' }])
   }
 
   function eliminarFila(idx: number) {
@@ -103,7 +106,11 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tipus,
-          repartiment: filesValides.map((f) => ({ id: Number(f.id), quantitat: Number(f.quantitat) })),
+          repartiment: filesValides.map((f) => ({
+            id: Number(f.id),
+            quantitat: Number(f.quantitat),
+            preuTotal: f.preuTotal.trim() ? Number(f.preuTotal) : undefined,
+          })),
           tipusPinsoId: tipus === 'sitja' && tipusPinsoId ? Number(tipusPinsoId) : undefined,
         }),
       })
@@ -181,6 +188,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Repartiment ({unitatLabel})
+            <span className="font-normal text-gray-400"> — el preu pagat és opcional, deixa-ho buit si es desconeix</span>
           </label>
           <div className="space-y-2">
             {files.map((f, idx) => (
@@ -203,6 +211,15 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
                   onChange={(e) => actualitzarFila(idx, 'quantitat', e.target.value)}
                   placeholder={unitatLabel}
                   className="w-28 px-3 py-2 border border-gray-300 rounded-lg text-base"
+                  disabled={mutacio.isPending}
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  value={f.preuTotal}
+                  onChange={(e) => actualitzarFila(idx, 'preuTotal', e.target.value)}
+                  placeholder="Preu pagat (€)"
+                  className="w-32 px-3 py-2 border border-gray-300 rounded-lg text-base"
                   disabled={mutacio.isPending}
                 />
                 <button

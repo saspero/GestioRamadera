@@ -21,6 +21,7 @@
 | Filtre del Destí per tipus de zona (secció 2.1) | ✅ Corregit (juliol 2026) | Abans mostrava totes les zones sense filtrar, incloent Coberts d'emmagatzematge |
 | Vinculació de sitja/magatzem a una nau/pastura (secció 4d) | ✅ Implementat (juliol 2026) | El Destí es precompleta i bloqueja automàticament en registrar un consum |
 | Entrada d'estoc repartida entre diversos silos (secció 4e) | ✅ Implementat (juliol 2026) | Repartiment manual (l'usuari indica la quantitat exacta per a cada destinatari) |
+| Preu de compra i cost per consum (secció 4e) | ✅ Implementat (agost 2026) | Preu opcional per fila d'entrada — veure `docs/15_modul_costos.md` |
 
 ### 0.1. Decisions ampliades sobre el disseny original
 
@@ -255,6 +256,16 @@ Una entrada d'estoc **només incrementa** l'estoc — mai el descompta, i no imp
 ### 4e.5. Rols amb accés
 
 Admin i Treballador.
+
+### 4e.6. Preu de compra [NOU — agost 2026]
+
+Cada fila del repartiment admet un camp opcional **Preu pagat (€)** — el cost total pagat per la quantitat d'aquella fila (deixar-lo buit equival a 0, si es desconeix). Amb aquest valor, el servidor recalcula `preu_mitja_kg`/`preu_mitja_tona` de la sitja/magatzem com a mitjana ponderada:
+
+```
+preu_mitja_nou = (estoc_actual × preu_mitja_actual + preu_pagat) / (estoc_actual + quantitat_entrada)
+```
+
+Cada consum registrat (secció 2) desa el seu propi cost (`cost_total` a `consums_pinso_nau`/`moviments_farratge`) com a "snapshot" calculat amb el preu mitjà vigent en el moment del consum. Aquestes dades alimenten el mòdul de Costos — veure `docs/15_modul_costos.md`.
 
 ---
 

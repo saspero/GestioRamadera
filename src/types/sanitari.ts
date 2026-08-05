@@ -25,6 +25,33 @@ export type Medicament = {
   posologiaStandard: string | null
   preuCompra: number
   diesSupressio: number
+  /** TRUE si aquesta entrada és una barreja creada a partir d'altres medicaments (agost 2026). */
+  esBarreja: boolean
+  /** Només poblat per a barreges: medicaments origen i quantitat utilitzada de cadascun. */
+  components?: ComponentBarreja[] | null
+}
+
+/** Component d'una barreja de medicaments — un medicament origen i la quantitat que s'hi va utilitzar. */
+export type ComponentBarreja = {
+  nomMedicament: string
+  quantitatUtilitzada: number
+  unitatContingut: string
+}
+
+/**
+ * Payload per crear una barreja ("porro") a partir de l'estoc de
+ * diversos medicaments existents.
+ * @remarks `diesSupressio` NO forma part de l'input — el calcula
+ * sempre el servidor com el màxim dels medicaments origen, per
+ * seguretat clínica (mai es pot subestimar el període d'espera).
+ */
+export type CrearBarrejaMedicamentInput = {
+  nomMedicament: string
+  lot: string
+  nombreUnitats: number
+  unitatPaquet: string
+  posologiaStandard?: string
+  components: { medicamentOrigenId: number; quantitatUtilitzada: number }[]
 }
 
 /**

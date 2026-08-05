@@ -14,8 +14,9 @@
 | Importació CSV de medicaments (secció 3) | ✅ Implementat | Duplicats: actualització automàtica de l'estoc (ampliació — veure 0.1) |
 | Aplicació de tractaments individual/per lot (secció 4) | ✅ Implementat | Mateixos camps als dos modes, sense personalització per animal |
 | Bloqueig comercial per supressió | ✅ Implementat (des del Dashboard i Arxiu) | Ja funcional des de lliuraments anteriors; el mòdul Sanitari només crea el tractament, el bloqueig ja actuava |
-| Impacte econòmic per animal (secció 5) | ❌ Pendent | Càlcul de cost sanitari acumulat, encara no implementat als informes |
+| Impacte econòmic per animal (secció 5) | ✅ Implementat (agost 2026) | Ja no és un informe d'aquest mòdul — veure el nou mòdul de Costos, `docs/15_modul_costos.md` |
 | Catàleg de Medicaments separat de l'estoc | ✅ Implementat (juliol 2026) | Mateix patró que "Tipus de Pinso" a Magatzems |
+| Barreges de medicaments ("porros") (secció 2c) | ✅ Implementat (agost 2026) | Crea una nova entrada d'estoc a partir de la barreja d'altres medicaments existents |
 
 ### 0.1. Decisions ampliades sobre el disseny original
 
@@ -97,6 +98,45 @@ diferència d'altres migracions d'aquest projecte, aquesta **preserva
 les dades existents** (trasllada automàticament els medicaments ja
 donats d'alta al nou catàleg, deduplicats per nom).
   
+---
+
+## 2c. Barreges de Medicaments ("Porros") [NOU — agost 2026]
+
+### 2c.1. Motivació
+
+De vegades es barreja l'estoc de diversos medicaments per crear-ne un
+de nou, anomenat col·loquialment "porro". Cal poder crear aquesta
+barreja des de l'aplicació, consumint l'estoc dels medicaments
+origen, i que la barreja resultant es pugui seleccionar després com
+qualsevol altre medicament a "Aplicar tractament".
+
+### 2c.2. Flux
+
+Des de "Crear barreja" (pestanya Magatzem sanitari): se seleccionen
+almenys dos medicaments amb estoc disponible i la quantitat de
+cadascun que es fa servir, més el nom, lot i empaquetat de la nova
+entrada resultant. El sistema:
+
+- Crea un catàleg nou (marcat `es_barreja=TRUE`) amb el principi
+  actiu generat automàticament ("Barreja de: ...").
+- Crea una entrada d'estoc nova amb la quantitat total barrejada.
+- Descompta la quantitat utilitzada de cada medicament origen.
+- Desa la traçabilitat (quins medicaments i quantitats la componen) a
+  `barreges_components`.
+
+### 2c.3. Càlculs automàtics (no editables per l'usuari)
+
+- **Dies de supressió** = el màxim dels dies de supressió dels
+  medicaments origen — mai es pot subestimar el període d'espera.
+- **Preu de compra** = suma del cost proporcional consumit de cada
+  origen (`quantitatUtilitzada / quantitatPerUnitat × preuCompra`).
+
+### 2c.4. Restricció d'unitats
+
+Tots els medicaments origen han de tenir la mateixa `unitat_contingut`
+(Ex: tots en ml) — no té sentit sumar volums amb pesos en una sola
+barreja. Validat al servidor.
+
 ---
 
 ## 3. Importació Massiva de Medicaments (CSV)
@@ -211,13 +251,15 @@ Usuari revisa i confirma
 
 ## 5. Impacte Econòmic
 
-El cost sanitari per animal es calcula com:
+El cost sanitari de cada tractament es calcula i es desa (`tractaments.cost_calculat`) en el moment d'aplicar-lo:
 
 ```
-Cost_tractament = (dosi_aplicada / quantitat_total_envàs) * preu_compra_envàs
+cost_calculat = (dosi_aplicada / quantitat_per_unitat) * preu_compra
 ```
 
-Aquest cost s'acumula a l'historial econòmic de l'animal i es reflecteix als informes de rendiment per animal i per lot.
+on `quantitat_per_unitat` i `preu_compra` són els del medicament (entrada d'estoc) fet servir. És un "snapshot" — no es recalcula si el preu de l'entrada canvia després.
+
+Aquest cost es consulta i s'agrega per animal, lot, cobert o granja des del **mòdul de Costos** — veure `docs/15_modul_costos.md`. Aquest mòdul de Sanitari ja no calcula ni mostra aquest desglossament directament.
 
 ---
 
@@ -226,6 +268,7 @@ Aquest cost s'acumula a l'historial econòmic de l'animal i es reflecteix als in
 | Taula | Operació |
 |-------|---------|
 | `medicaments` | Alta, actualització d'estoc, consulta |
+| `barreges_components` | Alta en crear una barreja — traçabilitat dels medicaments origen |
 | `tractaments` | Alta per tractament aplicat |
 | `animals` | Lectura per seleccionar animals; `estat_salut` s'actualitza |
 | `public.audit_log` | Registre de totes les altes i aplicacions de tractaments |
@@ -246,3 +289,4 @@ Aquest cost s'acumula a l'historial econòmic de l'animal i es reflecteix als in
 | `/api/sanitari/tractaments` | POST | Admin, Veterinari | Aplica un tractament (individual o `lotId` per expandir-lo) |
 | `/api/sanitari/medicaments-cataleg` | GET, POST | Admin, Veterinari (GET: tots 3 rols) | Llistat i creació de medicaments al catàleg |
 | `/api/sanitari/medicaments` | POST | Admin, Veterinari | **Canvi de semàntica**: ara afegeix una entrada d'estoc (`medicamentCatalegId`, lot, quantitat, unitat, preu), no crea el catàleg |
+| `/api/sanitari/medicaments/barreges` | POST | Admin, Veterinari | Crea una barreja ("porro") a partir de l'estoc de diversos medicaments (secció 2c) |

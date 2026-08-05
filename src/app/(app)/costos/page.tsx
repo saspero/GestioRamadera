@@ -1,0 +1,511 @@
+'use client'
+
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { formatNumber } from '@/lib/format'
+import { queryKeys } from '@/lib/query/queryKeys'
+import { useSessio } from '@/lib/session/SessioContext'
+import type { FiltresAnimals } from '@/types/animals-extra'
+import type { AnimalActiu } from '@/types/db'
+import type { DimensioCost, ResumCostos, CostComparativaLot, CostComparativaAny } from '@/types/costos'
+
+const ETIQUETES_DIMENSIO: Record<DimensioCost, string> = {
+  animal: 'Animal',
+  lot: 'Lot',
+  cobert: 'Cobert',
+  granja: 'Granja',
+}
+
+function faUnAny(): string {
+  const d = new Date()
+  d.setFullYear(d.getFullYear() - 1)
+  return d.toISOString().slice(0, 10)
+}
+function avui(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+/**
+ * Selector d'element per a una dimensió de cost: desplegable per a
+ * lot/cobert/granja (a partir de /api/animals/filtres, ja compartit
+ * amb la pantalla d'Animals), o cercador per DIB per a animal.
+ */
+function SelectorElement({
+  dimensio,
+  elementId,
+  onChange,
+}: {
+  dimensio: DimensioCost
+  elementId: number | ''
+  onChange: (id: number | '', etiqueta: string) => void
+}) {
+  const { data: filtres = { ubicacions: [], zones: [], corts: [], lots: [] } } = useQuery<FiltresAnimals>({
+    queryKey: queryKeys.animals.filtres,
+    queryFn: () => fetch('/api/animals/filtres').then((res) => res.json()),
+    enabled: dimensio !== 'animal',
+  })
+
+  const [cercaAnimal, setCercaAnimal] = useState('')
+  const { data: animalsCercats = [] } = useQuery<AnimalActiu[]>({
+    queryKey: queryKeys.animals.llistat(cercaAnimal),
+    queryFn: () =>
+      fetch(`/api/animals?cerca=${encodeURIComponent(cercaAnimal)}`).then((res) => res.json()).then((j) => j.animals ?? []),
+    enabled: dimensio === 'animal' && cercaAnimal.trim().length >= 2,
+  })
+
+  if (dimensio === 'animal') {
+    return (
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">Animal (DIB) *</label>
+        <input
+          type="text"
+          value={cercaAnimal}
+          onChange={(e) => {
+            setCercaAnimal(e.target.value)
+            onChange('', '')
+          }}
+          placeholder="Cerca pel DIB..."
+          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+        />
+        {cercaAnimal.trim().length >= 2 && (
+          <div className="mt-1 border border-gray-200 rounded-lg max-h-40 overflow-y-auto">
+            {animalsCercats.length === 0 ? (
+              <p className="px-3 py-2 text-sm text-gray-400">Cap animal trobat</p>
+            ) : (
+              animalsCercats.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => {
+                    setCercaAnimal(a.dib)
+                    onChange(a.id, a.dib)
+                  }}
+                  className={`w-full text-left px-3 py-2 text-sm hover:bg-gray-50 ${elementId === a.id ? 'bg-primary-50 text-primary-700' : ''}`}
+                >
+                  {a.dib}
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const opcions =
+    dimensio === 'lot' ? filtres.lots : dimensio === 'cobert' ? filtres.zones : filtres.ubicacions
+
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">{ETIQUETES_DIMENSIO[dimensio]} *</label>
+      <select
+        value={elementId}
+        onChange={(e) => {
+          const id = e.target.value ? Number(e.target.value) : ''
+          const opcio = opcions.find((o) => o.id === id)
+          onChange(id, opcio?.nom ?? '')
+        }}
+        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+      >
+        <option value="">Selecciona {ETIQUETES_DIMENSIO[dimensio].toLowerCase()}</option>
+        {opcions.map((o) => (
+          <option key={o.id} value={o.id}>{o.nom}</option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+function TargetaCost({ etiqueta, valor, nota }: { etiqueta: string; valor: string; nota?: string }) {
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-4">
+      <p className="text-sm text-gray-500">{etiqueta}</p>
+      <p className="text-2xl font-bold text-gray-900 mt-1">{valor}</p>
+      {nota && <p className="text-xs text-amber-700 mt-1">{nota}</p>}
+    </div>
+  )
+}
+
+/** Pestanya "Resum": cost sanitari + alimentació per a una dimensió/element/període concrets. */
+function VistaResum() {
+  const [dimensio, setDimensio] = useState<DimensioCost>('lot')
+  const [elementId, setElementId] = useState<number | ''>('')
+  const [etiquetaElement, setEtiquetaElement] = useState('')
+  const [dataInici, setDataInici] = useState(faUnAny())
+  const [dataFi, setDataFi] = useState(avui())
+
+  function canviarDimensio(d: DimensioCost) {
+    setDimensio(d)
+    setElementId('')
+    setEtiquetaElement('')
+  }
+
+  const potConsultar = elementId !== '' && dataInici !== '' && dataFi !== '' && dataInici <= dataFi
+
+  const { data: resum, isFetching } = useQuery<ResumCostos>({
+    queryKey: queryKeys.costos.resum(dimensio, elementId || 0, dataInici, dataFi),
+    queryFn: () =>
+      fetch(`/api/costos/resum?dimensio=${dimensio}&id=${elementId}&dataInici=${dataInici}&dataFi=${dataFi}`)
+        .then((res) => res.json())
+        .then((j) => j.resum),
+    enabled: potConsultar,
+  })
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Dimensió</label>
+          <div className="flex gap-2 flex-wrap">
+            {(Object.keys(ETIQUETES_DIMENSIO) as DimensioCost[]).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => canviarDimensio(d)}
+                className={`px-3 py-2 rounded-lg text-sm font-medium ${dimensio === d ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+              >
+                {ETIQUETES_DIMENSIO[d]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <SelectorElement dimensio={dimensio} elementId={elementId} onChange={(id, etq) => { setElementId(id); setEtiquetaElement(etq) }} />
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Des de</label>
+            <input
+              type="date"
+              value={dataInici}
+              onChange={(e) => setDataInici(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Fins a</label>
+            <input
+              type="date"
+              value={dataFi}
+              onChange={(e) => setDataFi(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+            />
+          </div>
+        </div>
+      </div>
+
+      {isFetching && <p className="text-sm text-gray-500">Calculant...</p>}
+
+      {resum && !isFetching && (
+        <div className="space-y-3">
+          {etiquetaElement && (
+            <p className="text-sm text-gray-600">
+              {ETIQUETES_DIMENSIO[dimensio]}: <span className="font-medium text-gray-900">{etiquetaElement}</span>
+              {' · '}Cap de bestiar implicat: {resum.capBestiar}
+            </p>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <TargetaCost etiqueta="Cost sanitari" valor={`${formatNumber(resum.costSanitari, 2)} €`} />
+            <TargetaCost
+              etiqueta="Cost alimentació"
+              valor={`${formatNumber(resum.costAlimentacio, 2)} €`}
+              nota={resum.alimentacioEstimada ? 'Estimat — repartit proporcionalment segons dies al cobert' : undefined}
+            />
+            <TargetaCost etiqueta="Cost total" valor={`${formatNumber(resum.costTotal, 2)} €`} />
+          </div>
+        </div>
+      )}
+
+      {!potConsultar && (
+        <p className="text-sm text-gray-400">Selecciona un element i un període per veure el cost.</p>
+      )}
+    </div>
+  )
+}
+
+/** Sub-pestanya "Entre lots" de la Comparativa. */
+function ComparativaLots() {
+  const { data: filtres = { ubicacions: [], zones: [], corts: [], lots: [] } } = useQuery<FiltresAnimals>({
+    queryKey: queryKeys.animals.filtres,
+    queryFn: () => fetch('/api/animals/filtres').then((res) => res.json()),
+  })
+
+  const [lotIds, setLotIds] = useState<number[]>([])
+  const [dataInici, setDataInici] = useState(faUnAny())
+  const [dataFi, setDataFi] = useState(avui())
+
+  function toggleLot(id: number) {
+    setLotIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
+  const potComparar = lotIds.length >= 2 && dataInici <= dataFi
+
+  const { data: comparativa = [], isFetching } = useQuery<CostComparativaLot[]>({
+    queryKey: queryKeys.costos.comparativaLots(lotIds, dataInici, dataFi),
+    queryFn: () =>
+      fetch(`/api/costos/comparativa?tipus=lots&lotIds=${lotIds.join(',')}&dataInici=${dataInici}&dataFi=${dataFi}`)
+        .then((res) => res.json())
+        .then((j) => j.comparativa ?? []),
+    enabled: potComparar,
+  })
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Lots a comparar (mínim 2)
+          </label>
+          <div className="flex gap-2 flex-wrap">
+            {filtres.lots.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => toggleLot(l.id)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium ${lotIds.includes(l.id) ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+              >
+                {l.nom}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Des de</label>
+            <input
+              type="date"
+              value={dataInici}
+              onChange={(e) => setDataInici(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Fins a</label>
+            <input
+              type="date"
+              value={dataFi}
+              onChange={(e) => setDataFi(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+            />
+          </div>
+        </div>
+      </div>
+
+      {isFetching && <p className="text-sm text-gray-500">Calculant...</p>}
+
+      {!isFetching && comparativa.length > 0 && (
+        <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-gray-500 border-b border-gray-100 bg-gray-50">
+                <th className="px-4 py-2 font-medium">Lot</th>
+                <th className="px-4 py-2 font-medium text-right">Cap de bestiar</th>
+                <th className="px-4 py-2 font-medium text-right">Cost sanitari</th>
+                <th className="px-4 py-2 font-medium text-right">Cost alimentació (estimat)</th>
+                <th className="px-4 py-2 font-medium text-right">Cost total</th>
+                <th className="px-4 py-2 font-medium text-right">Cost / animal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparativa.map((c) => (
+                <tr key={c.lotId} className="border-b border-gray-50 last:border-0">
+                  <td className="px-4 py-2.5 font-medium text-gray-900">{c.nomLot}</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{c.capBestiar}</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costSanitari, 2)} €</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costAlimentacio, 2)} €</td>
+                  <td className="px-4 py-2.5 text-right font-medium text-gray-900">{formatNumber(c.costTotal, 2)} €</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costPerAnimal, 2)} €</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {!potComparar && (
+        <p className="text-sm text-gray-400">Selecciona almenys dos lots i un període vàlid per comparar-los.</p>
+      )}
+    </div>
+  )
+}
+
+/** Sub-pestanya "Entre anys" de la Comparativa. */
+function ComparativaAnys() {
+  const [dimensio, setDimensio] = useState<DimensioCost>('lot')
+  const [elementId, setElementId] = useState<number | ''>('')
+  const [etiquetaElement, setEtiquetaElement] = useState('')
+
+  const anyActual = new Date().getFullYear()
+  const anysDisponibles = [0, 1, 2, 3, 4, 5].map((i) => anyActual - i)
+  const [anysSeleccionats, setAnysSeleccionats] = useState<number[]>([anyActual, anyActual - 1])
+
+  function canviarDimensio(d: DimensioCost) {
+    setDimensio(d)
+    setElementId('')
+    setEtiquetaElement('')
+  }
+
+  function toggleAny(any: number) {
+    setAnysSeleccionats((prev) => (prev.includes(any) ? prev.filter((a) => a !== any) : [...prev, any]))
+  }
+
+  const potComparar = elementId !== '' && anysSeleccionats.length >= 2
+
+  const { data: comparativa = [], isFetching } = useQuery<CostComparativaAny[]>({
+    queryKey: queryKeys.costos.comparativaAnys(dimensio, elementId || 0, anysSeleccionats),
+    queryFn: () =>
+      fetch(`/api/costos/comparativa?tipus=anys&dimensio=${dimensio}&id=${elementId}&anys=${anysSeleccionats.join(',')}`)
+        .then((res) => res.json())
+        .then((j) => j.comparativa ?? []),
+    enabled: potComparar,
+  })
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Dimensió</label>
+          <div className="flex gap-2 flex-wrap">
+            {(Object.keys(ETIQUETES_DIMENSIO) as DimensioCost[]).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => canviarDimensio(d)}
+                className={`px-3 py-2 rounded-lg text-sm font-medium ${dimensio === d ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+              >
+                {ETIQUETES_DIMENSIO[d]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <SelectorElement dimensio={dimensio} elementId={elementId} onChange={(id, etq) => { setElementId(id); setEtiquetaElement(etq) }} />
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Anys a comparar (mínim 2)</label>
+          <div className="flex gap-2 flex-wrap">
+            {anysDisponibles.map((any) => (
+              <button
+                key={any}
+                type="button"
+                onClick={() => toggleAny(any)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium ${anysSeleccionats.includes(any) ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+              >
+                {any}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {isFetching && <p className="text-sm text-gray-500">Calculant...</p>}
+
+      {!isFetching && comparativa.length > 0 && (
+        <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-gray-500 border-b border-gray-100 bg-gray-50">
+                <th className="px-4 py-2 font-medium">Any</th>
+                <th className="px-4 py-2 font-medium text-right">Cap de bestiar</th>
+                <th className="px-4 py-2 font-medium text-right">Cost sanitari</th>
+                <th className="px-4 py-2 font-medium text-right">Cost alimentació</th>
+                <th className="px-4 py-2 font-medium text-right">Cost total</th>
+                <th className="px-4 py-2 font-medium text-right">Cost / animal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...comparativa].sort((a, b) => a.any - b.any).map((c) => (
+                <tr key={c.any} className="border-b border-gray-50 last:border-0">
+                  <td className="px-4 py-2.5 font-medium text-gray-900">{c.any}</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{c.capBestiar}</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costSanitari, 2)} €</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">
+                    {formatNumber(c.costAlimentacio, 2)} €{c.alimentacioEstimada ? ' *' : ''}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-medium text-gray-900">{formatNumber(c.costTotal, 2)} €</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costPerAnimal, 2)} €</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {comparativa.some((c) => c.alimentacioEstimada) && (
+            <p className="px-4 py-2 text-xs text-amber-700">* Cost d&apos;alimentació estimat, repartit proporcionalment.</p>
+          )}
+        </div>
+      )}
+
+      {!potComparar && (
+        <p className="text-sm text-gray-400">Selecciona un element i almenys dos anys per comparar-los.</p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Pàgina del mòdul de Costos: resum de cost sanitari + alimentació
+ * per animal/lot/cobert/granja, i comparativa entre lots o entre anys.
+ *
+ * @remarks El cost d'alimentació és exacte a nivell de granja i de
+ * cobert (els consums es registren directament per zona/cobert), però
+ * una estimació a nivell d'animal i de lot (repartida proporcionalment
+ * segons els dies que cada animal hi va estar distribuït) — sempre
+ * indicat a la UI amb la nota "Estimat".
+ * @remarks Control d'accés: Admin i Veterinari (mateix criteri que el
+ * mòdul Sanitari — informació econòmica).
+ */
+export default function CostosPage() {
+  const { rol } = useSessio()
+  const [vista, setVista] = useState<'resum' | 'comparativa'>('resum')
+  const [tipusComparativa, setTipusComparativa] = useState<'lots' | 'anys'>('lots')
+
+  if (rol === 'Treballador') {
+    return (
+      <div className="text-center py-16 text-gray-500">
+        No tens accés a aquest mòdul.
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold text-gray-900">Costos</h1>
+
+      <div className="flex gap-2 border-b border-gray-200">
+        <button
+          onClick={() => setVista('resum')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${vista === 'resum' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+        >
+          Resum
+        </button>
+        <button
+          onClick={() => setVista('comparativa')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${vista === 'comparativa' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+        >
+          Comparativa
+        </button>
+      </div>
+
+      {vista === 'resum' && <VistaResum />}
+
+      {vista === 'comparativa' && (
+        <div className="space-y-4">
+          <div className="flex gap-2">
+            <button
+              onClick={() => setTipusComparativa('lots')}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium ${tipusComparativa === 'lots' ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+            >
+              Entre lots
+            </button>
+            <button
+              onClick={() => setTipusComparativa('anys')}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium ${tipusComparativa === 'anys' ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+            >
+              Entre anys
+            </button>
+          </div>
+          {tipusComparativa === 'lots' ? <ComparativaLots /> : <ComparativaAnys />}
+        </div>
+      )}
+    </div>
+  )
+}

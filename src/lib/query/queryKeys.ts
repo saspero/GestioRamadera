@@ -42,6 +42,14 @@ export const queryKeys = {
       ['arxiu', 'llistat', cerca, motiu, dataDes, dataFins] as const,
     fitxa: (id: number) => ['arxiu', 'fitxa', id] as const,
   },
+  costos: {
+    resum: (dimensio: string, id: number, dataInici: string, dataFi: string) =>
+      ['costos', 'resum', dimensio, id, dataInici, dataFi] as const,
+    comparativaLots: (lotIds: number[], dataInici: string, dataFi: string) =>
+      ['costos', 'comparativa-lots', lotIds, dataInici, dataFi] as const,
+    comparativaAnys: (dimensio: string, id: number, anys: number[]) =>
+      ['costos', 'comparativa-anys', dimensio, id, anys] as const,
+  },
   configuracio: {
     usuaris: ['configuracio', 'usuaris'] as const,
     races: ['configuracio', 'races'] as const,

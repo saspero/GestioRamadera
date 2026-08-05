@@ -73,7 +73,21 @@ export function TaulaMedicaments({
           ) : (
             dadesPagina.map((m) => (
               <tr key={m.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
-                <td className="px-4 py-2.5 font-medium text-gray-900">{m.nomMedicament}</td>
+                <td className="px-4 py-2.5 font-medium text-gray-900">
+                  {m.nomMedicament}
+                  {m.esBarreja && (
+                    <span
+                      className="ml-2 inline-block px-1.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-800 rounded"
+                      title={
+                        m.components && m.components.length > 0
+                          ? `Barreja de: ${m.components.map((c) => `${c.nomMedicament} (${formatNumber(c.quantitatUtilitzada)} ${c.unitatContingut})`).join(', ')}`
+                          : 'Barreja'
+                      }
+                    >
+                      Barreja
+                    </span>
+                  )}
+                </td>
                 <td className="px-4 py-2.5 text-gray-700">{m.principiActiu}</td>
                 <td className="px-4 py-2.5 text-gray-700">{m.lot}</td>
                 <td className="px-4 py-2.5 text-right text-gray-700">

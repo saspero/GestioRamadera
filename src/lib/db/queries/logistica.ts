@@ -195,8 +195,9 @@ export async function registrarConsum(
     const rows = await queryTenant<{ estoc_actual_kg: string }>(
       ctx,
       `WITH nou_consum AS (
-         INSERT INTO consums_pinso_nau (zona_id, sitge_id, data, kg_consumits, registrat_per)
-         VALUES ($1, $2, $3, $4, $5)
+         INSERT INTO consums_pinso_nau (zona_id, sitge_id, data, kg_consumits, registrat_per, cost_total)
+         SELECT $1, $2, $3, $4, $5, $4 * s.preu_mitja_kg
+         FROM sitges s WHERE s.id = $2
        ),
        actualitza_estoc AS (
          UPDATE sitges
@@ -225,9 +226,10 @@ export async function registrarConsum(
     `WITH nou_moviment AS (
        INSERT INTO moviments_farratge (
          magatzem_id, zona_desti_id, data, quantitat, unitat,
-         quantitat_kg_real, registrat_per
+         quantitat_kg_real, registrat_per, cost_total
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       SELECT $1, $2, $3, $4, $5, $6, $7, ($6 / 1000) * mf.preu_mitja_tona
+       FROM magatzems_farratge mf WHERE mf.id = $1
      ),
      actualitza_estoc AS (
        UPDATE magatzems_farratge
@@ -512,6 +514,7 @@ export async function getSitges(ctx: TenantContext): Promise<Sitja[]> {
     zonaVinculadaId: number | null
     nomZonaVinculada: string | null
     estat: 'Actiu' | 'Deshabilitat'
+    preuMitjaKg: string
   }>(
     ctx,
     `SELECT
@@ -525,7 +528,8 @@ export async function getSitges(ctx: TenantContext): Promise<Sitja[]> {
        s.estoc_minim_kg  AS "estocMinimKg",
        s.zona_vinculada_id AS "zonaVinculadaId",
        zv.nom AS "nomZonaVinculada",
-       s.estat
+       s.estat,
+       s.preu_mitja_kg AS "preuMitjaKg"
      FROM sitges s
      JOIN ubicacions u ON u.id = s.ubicacio_id
      LEFT JOIN tipus_pinso_cataleg tp ON tp.id = s.tipus_pinso_id
@@ -537,6 +541,7 @@ export async function getSitges(ctx: TenantContext): Promise<Sitja[]> {
     capacitatKg: r.capacitatKg !== null ? Number(r.capacitatKg) : null,
     estocActualKg: Number(r.estocActualKg),
     estocMinimKg: r.estocMinimKg !== null ? Number(r.estocMinimKg) : null,
+    preuMitjaKg: Number(r.preuMitjaKg),
   }))
 }
 
@@ -632,6 +637,7 @@ export async function getMagatzems(ctx: TenantContext): Promise<MagatzemFarratge
     zonaVinculadaId: number | null
     nomZonaVinculada: string | null
     estat: 'Actiu' | 'Deshabilitat'
+    preuMitjaTona: string
   }>(
     ctx,
     `SELECT
@@ -646,7 +652,8 @@ export async function getMagatzems(ctx: TenantContext): Promise<MagatzemFarratge
        mf.pes_mitja_bala_kg      AS "pesMitjaBalaKg",
        mf.zona_vinculada_id      AS "zonaVinculadaId",
        zv.nom                    AS "nomZonaVinculada",
-       mf.estat
+       mf.estat,
+       mf.preu_mitja_tona        AS "preuMitjaTona"
      FROM magatzems_farratge mf
      JOIN ubicacions u ON u.id = mf.ubicacio_id
      JOIN tipus_magatzem_cataleg tm ON tm.id = mf.tipus_magatzem_id
@@ -659,6 +666,7 @@ export async function getMagatzems(ctx: TenantContext): Promise<MagatzemFarratge
     estocActualTones: Number(r.estocActualTones),
     estocMinimTones: r.estocMinimTones !== null ? Number(r.estocMinimTones) : null,
     pesMitjaBalaKg: r.pesMitjaBalaKg !== null ? Number(r.pesMitjaBalaKg) : null,
+    preuMitjaTona: Number(r.preuMitjaTona),
   }))
 }
 
@@ -747,40 +755,50 @@ export async function actualitzarMagatzem(
  * Registra una entrada d'estoc repartida manualment entre diversos
  * silos o magatzems del mateix tipus, i opcionalment assigna un
  * tipus de pinso comú a totes les sitges incloses en el repartiment.
- * @remarks Sense canvis respecte a la versió anterior — no
- * referencia `nom` ni `tipus_magatzem_id`.
+ *
+ * @remarks Preu (agost 2026, mòdul de Costos): cada fila pot incloure
+ * `preuTotal` (cost pagat per aquesta quantitat en aquest repartiment,
+ * 0 si es desconeix), amb el qual es recalcula `preu_mitja_kg`/
+ * `preu_mitja_tona` com a mitjana ponderada dins la mateixa UPDATE:
+ * `(estoc_actual * preu_mitja_actual + preu_total) / (estoc_actual + quantitat)`.
  */
 export async function registrarEntradaEstoc(
   ctx: TenantContext,
   params: {
     tipus: 'sitja' | 'magatzem'
-    repartiment: { id: number; quantitat: number }[]
+    repartiment: { id: number; quantitat: number; preuTotal?: number }[]
     tipusPinsoId?: number
   }
 ): Promise<{ nombreActualitzats: number }> {
   const ids = params.repartiment.map((r) => r.id)
   const quantitats = params.repartiment.map((r) => r.quantitat)
+  const preusTotals = params.repartiment.map((r) => r.preuTotal ?? 0)
 
   if (params.tipus === 'sitja') {
     const rows = await queryTenant<{ id: number }>(
       ctx,
       `WITH repartiment AS (
-         SELECT * FROM UNNEST($1::integer[], $2::decimal[]) AS t(id, quantitat)
+         SELECT * FROM UNNEST($1::integer[], $2::decimal[], $3::decimal[]) AS t(id, quantitat, preu_total)
        ),
        actualitza_estoc AS (
          UPDATE sitges s
-         SET estoc_actual_kg = s.estoc_actual_kg + r.quantitat
+         SET estoc_actual_kg = s.estoc_actual_kg + r.quantitat,
+             preu_mitja_kg = CASE
+               WHEN (s.estoc_actual_kg + r.quantitat) > 0
+               THEN (s.estoc_actual_kg * s.preu_mitja_kg + r.preu_total) / (s.estoc_actual_kg + r.quantitat)
+               ELSE s.preu_mitja_kg
+             END
          FROM repartiment r
          WHERE s.id = r.id
          RETURNING s.id
        ),
        actualitza_pinso AS (
          UPDATE sitges
-         SET tipus_pinso_id = $3::integer
-         WHERE id = ANY($1::integer[]) AND $3::integer IS NOT NULL
+         SET tipus_pinso_id = $4::integer
+         WHERE id = ANY($1::integer[]) AND $4::integer IS NOT NULL
        )
        SELECT id FROM actualitza_estoc`,
-      [ids, quantitats, params.tipusPinsoId ?? null]
+      [ids, quantitats, preusTotals, params.tipusPinsoId ?? null]
     )
     return { nombreActualitzats: rows.length }
   }
@@ -788,14 +806,19 @@ export async function registrarEntradaEstoc(
   const rows = await queryTenant<{ id: number }>(
     ctx,
     `WITH repartiment AS (
-       SELECT * FROM UNNEST($1::integer[], $2::decimal[]) AS t(id, quantitat)
+       SELECT * FROM UNNEST($1::integer[], $2::decimal[], $3::decimal[]) AS t(id, quantitat, preu_total)
      )
      UPDATE magatzems_farratge mf
-     SET estoc_actual_tones = mf.estoc_actual_tones + r.quantitat
+     SET estoc_actual_tones = mf.estoc_actual_tones + r.quantitat,
+         preu_mitja_tona = CASE
+           WHEN (mf.estoc_actual_tones + r.quantitat) > 0
+           THEN (mf.estoc_actual_tones * mf.preu_mitja_tona + r.preu_total) / (mf.estoc_actual_tones + r.quantitat)
+           ELSE mf.preu_mitja_tona
+         END
      FROM repartiment r
      WHERE mf.id = r.id
      RETURNING mf.id`,
-    [ids, quantitats]
+    [ids, quantitats, preusTotals]
   )
   return { nombreActualitzats: rows.length }
 }

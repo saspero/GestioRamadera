@@ -8,6 +8,7 @@ import { TaulaMedicamentsCataleg } from '@/components/sanitari/TaulaMedicamentsC
 import { TaulaTractaments } from '@/components/sanitari/TaulaTractaments'
 import { ModalNouMedicament } from '@/components/sanitari/ModalNouMedicament'
 import { ModalAfegirEntradaMedicament } from '@/components/sanitari/ModalAfegirEntradaMedicament'
+import { ModalCrearBarreja } from '@/components/sanitari/ModalCrearBarreja'
 import { ModalImportarMedicaments } from '@/components/sanitari/ModalImportarMedicaments'
 import { ModalAplicarTractament } from '@/components/sanitari/ModalAplicarTractament'
 import { ModalEditarTractament } from '@/components/sanitari/ModalEditarTractament'
@@ -49,6 +50,7 @@ export default function SanitariPage() {
   const [modalNouMedicamentObert, setModalNouMedicamentObert] = useState(false)
   const [medicamentCatalegEditar, setMedicamentCatalegEditar] = useState<MedicamentCataleg | null>(null)
   const [modalAfegirEntradaObert, setModalAfegirEntradaObert] = useState(false)
+  const [modalBarrejaObert, setModalBarrejaObert] = useState(false)
   const [medicamentEditar, setMedicamentEditar] = useState<Medicament | null>(null)
   const [modalImportarObert, setModalImportarObert] = useState(false)
   const [modalTractamentObert, setModalTractamentObert] = useState(false)
@@ -139,6 +141,14 @@ export default function SanitariPage() {
                 >
                   <Plus size={18} aria-hidden="true" />
                   Afegir entrada
+                </button>
+                <button
+                  onClick={() => setModalBarrejaObert(true)}
+                  className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-300
+                             hover:bg-gray-50 text-gray-700 font-medium rounded-lg min-h-[44px]"
+                >
+                  <Plus size={18} aria-hidden="true" />
+                  Crear barreja
                 </button>
               </>
             )}
@@ -242,6 +252,13 @@ export default function SanitariPage() {
           entradaExistent={medicamentEditar}
           onTancar={() => setMedicamentEditar(null)}
           onDesat={() => setMedicamentEditar(null)}
+        />
+      )}
+
+      {modalBarrejaObert && (
+        <ModalCrearBarreja
+          onTancar={() => setModalBarrejaObert(false)}
+          onDesat={() => setModalBarrejaObert(false)}
         />
       )}
 

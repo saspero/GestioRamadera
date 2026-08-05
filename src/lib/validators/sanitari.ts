@@ -44,6 +44,35 @@ export const actualitzarEntradaMedicamentSchema = afegirEntradaMedicamentSchema.
 })
 
 /**
+ * Creació d'una barreja ("porro") a partir de l'estoc de diversos
+ * medicaments existents.
+ * @remarks `diesSupressio` NO és un camp d'aquest schema — sempre el
+ * calcula el servidor com el màxim dels medicaments origen (decisió
+ * confirmada amb l'usuari: mai subestimar el període d'espera).
+ * @remarks Cal seleccionar almenys dos medicaments origen diferents.
+ */
+export const crearBarrejaMedicamentSchema = z
+  .object({
+    nomMedicament: z.string().trim().min(1, 'El nom és obligatori').max(255),
+    lot: z.string().trim().min(1, 'El lot és obligatori').max(100),
+    nombreUnitats: z.number().positive({ message: 'El nombre d\'unitats ha de ser superior a 0' }),
+    unitatPaquet: z.string().trim().min(1, 'La unitat de paquet és obligatòria').max(20),
+    posologiaStandard: z.string().trim().max(1000).optional().or(z.literal('')),
+    components: z
+      .array(
+        z.object({
+          medicamentOrigenId: z.number().int().positive(),
+          quantitatUtilitzada: z.number().positive({ message: 'La quantitat ha de ser superior a 0' }),
+        })
+      )
+      .min(2, 'Cal seleccionar almenys dos medicaments per fer una barreja'),
+  })
+  .refine(
+    (d) => new Set(d.components.map((c) => c.medicamentOrigenId)).size === d.components.length,
+    { message: 'No es pot seleccionar el mateix medicament dues vegades', path: ['components'] }
+  )
+
+/**
  * Validació d'una fila del CSV de medicaments.
  * @remarks Format ACTUALITZAT (juliol 2026) amb el nou model d'estoc
  * — `quantitat`+`unitat` passen a ser 4 columnes:
@@ -115,6 +144,7 @@ export const eliminarTractamentSchema = z
 
 export type CrearMedicamentCatalegInput = z.infer<typeof crearMedicamentCatalegSchema>
 export type ActualitzarMedicamentCatalegInput = z.infer<typeof actualitzarMedicamentCatalegSchema>
+export type CrearBarrejaMedicamentInput = z.infer<typeof crearBarrejaMedicamentSchema>
 export type AfegirEntradaMedicamentInput = z.infer<typeof afegirEntradaMedicamentSchema>
 export type ActualitzarEntradaMedicamentInput = z.infer<typeof actualitzarEntradaMedicamentSchema>
 export type FilaCsvMedicamentInput = z.infer<typeof filaCsvMedicamentSchema>

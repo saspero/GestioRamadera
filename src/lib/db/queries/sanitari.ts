@@ -1,5 +1,11 @@
 import { queryTenant, type TenantContext } from '../client'
-import type { Medicament, MedicamentCataleg, TractamentAmbMedicament } from '@/types/sanitari'
+import type {
+  ComponentBarreja,
+  CrearBarrejaMedicamentInput,
+  Medicament,
+  MedicamentCataleg,
+  TractamentAmbMedicament,
+} from '@/types/sanitari'
 
 /**
  * Retorna tots els medicaments de l'inventari (entrades d'estoc),
@@ -32,6 +38,8 @@ export async function getMedicaments(ctx: TenantContext): Promise<Medicament[]> 
     posologiaStandard: string | null
     preuCompra: string
     diesSupressio: number
+    esBarreja: boolean
+    components: ComponentBarreja[] | null
   }>(
     ctx,
     `SELECT
@@ -47,9 +55,22 @@ export async function getMedicaments(ctx: TenantContext): Promise<Medicament[]> 
        (m.nombre_unitats * m.quantitat_per_unitat) AS "quantitatEstocTotal",
        mc.posologia_standard   AS "posologiaStandard",
        m.preu_compra           AS "preuCompra",
-       mc.dies_supressio       AS "diesSupressio"
+       mc.dies_supressio       AS "diesSupressio",
+       mc.es_barreja           AS "esBarreja",
+       comp.components
      FROM medicaments m
      JOIN medicaments_cataleg mc ON mc.id = m.medicament_cataleg_id
+     LEFT JOIN LATERAL (
+       SELECT json_agg(json_build_object(
+                'nomMedicament', mc_origen.nom_medicament,
+                'quantitatUtilitzada', bc.quantitat_utilitzada,
+                'unitatContingut', m_origen.unitat_contingut
+              )) AS components
+       FROM barreges_components bc
+       JOIN medicaments m_origen          ON m_origen.id = bc.medicament_origen_id
+       JOIN medicaments_cataleg mc_origen ON mc_origen.id = m_origen.medicament_cataleg_id
+       WHERE bc.medicament_resultat_id = m.id
+     ) comp ON TRUE
      ORDER BY mc.nom_medicament`
   )
   return rows.map((r) => ({
@@ -59,6 +80,142 @@ export async function getMedicaments(ctx: TenantContext): Promise<Medicament[]> 
     quantitatEstocTotal: Number(r.quantitatEstocTotal),
     preuCompra: Number(r.preuCompra),
   }))
+}
+
+/**
+ * Crea una barreja ("porro") a partir de l'estoc de diversos
+ * medicaments existents: crea un catàleg i una entrada d'estoc nous
+ * (marcats `es_barreja=TRUE`), i descompta la quantitat utilitzada de
+ * cada medicament origen.
+ *
+ * @remarks Dies de supressió: SEMPRE el màxim dels medicaments origen
+ * (mai es confia en un valor enviat pel client) — criteri de
+ * seguretat clínica confirmat amb l'usuari.
+ * @remarks Preu: cost proporcional consumit de cada origen
+ * (`quantitatUtilitzada / quantitatPerUnitat * preuCompra`), sumat.
+ * @remarks Tots els medicaments origen han de compartir la mateixa
+ * `unitatContingut` (no té sentit sumar ml amb g en una sola barreja)
+ * — validat aquí abans d'escriure res.
+ * @remarks Escriptura atòmica: una única query amb CTEs encadenats
+ * (catàleg → entrada d'estoc → components → descompte d'origen),
+ * mateix patró que `aplicarTractament`.
+ * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function crearBarrejaMedicament(
+  ctx: TenantContext,
+  params: CrearBarrejaMedicamentInput
+): Promise<{ id: number; preuCompra: number; diesSupressio: number }> {
+  const origenIds = params.components.map((c) => c.medicamentOrigenId)
+
+  const origens = await queryTenant<{
+    id: number
+    quantitatPerUnitat: string
+    unitatContingut: string
+    preuCompra: string
+    nombreUnitats: string
+    diesSupressio: number
+    nomMedicament: string
+  }>(
+    ctx,
+    `SELECT
+       m.id,
+       m.quantitat_per_unitat AS "quantitatPerUnitat",
+       m.unitat_contingut     AS "unitatContingut",
+       m.preu_compra          AS "preuCompra",
+       m.nombre_unitats       AS "nombreUnitats",
+       mc.dies_supressio      AS "diesSupressio",
+       mc.nom_medicament      AS "nomMedicament"
+     FROM medicaments m
+     JOIN medicaments_cataleg mc ON mc.id = m.medicament_cataleg_id
+     WHERE m.id = ANY($1::integer[])`,
+    [origenIds]
+  )
+
+  if (origens.length !== origenIds.length) {
+    throw new Error('Algun dels medicaments origen seleccionats no existeix')
+  }
+
+  const unitatsContingut = new Set(origens.map((o) => o.unitatContingut))
+  if (unitatsContingut.size > 1) {
+    throw new Error(
+      `Tots els medicaments origen han de tenir la mateixa unitat de contingut (trobades: ${[...unitatsContingut].join(', ')})`
+    )
+  }
+
+  const quantitatPerOrigen = new Map(params.components.map((c) => [c.medicamentOrigenId, c.quantitatUtilitzada]))
+
+  let quantitatTotal = 0
+  let preuCompraTotal = 0
+  let diesSupressioMax = 0
+  const noms: string[] = []
+
+  for (const origen of origens) {
+    const quantitatUtilitzada = quantitatPerOrigen.get(origen.id) ?? 0
+    const quantitatPerUnitat = Number(origen.quantitatPerUnitat)
+    const nombreUnitats = Number(origen.nombreUnitats)
+    const estocDisponible = nombreUnitats * quantitatPerUnitat
+
+    if (quantitatUtilitzada > estocDisponible) {
+      throw new Error(
+        `No hi ha prou estoc de "${origen.nomMedicament}" (disponible: ${estocDisponible} ${origens[0].unitatContingut}, sol·licitat: ${quantitatUtilitzada})`
+      )
+    }
+
+    quantitatTotal += quantitatUtilitzada
+    preuCompraTotal += (quantitatUtilitzada / quantitatPerUnitat) * Number(origen.preuCompra)
+    diesSupressioMax = Math.max(diesSupressioMax, origen.diesSupressio)
+    noms.push(origen.nomMedicament)
+  }
+
+  const unitatContingut = origens[0].unitatContingut
+  const quantitatPerUnitatResultat = quantitatTotal / params.nombreUnitats
+  const principiActiu = `Barreja de: ${noms.join(', ')}`
+
+  const rows = await queryTenant<{ id: number }>(
+    ctx,
+    `WITH nou_cataleg AS (
+       INSERT INTO medicaments_cataleg (nom_medicament, principi_actiu, posologia_standard, dies_supressio, es_barreja)
+       VALUES ($1, $2, $3, $4, TRUE)
+       RETURNING id
+     ),
+     nova_entrada AS (
+       INSERT INTO medicaments (
+         medicament_cataleg_id, lot, nombre_unitats, unitat_paquet,
+         quantitat_per_unitat, unitat_contingut, preu_compra
+       )
+       SELECT id, $5, $6, $7, $8, $9, $10 FROM nou_cataleg
+       RETURNING id
+     ),
+     components AS (
+       INSERT INTO barreges_components (medicament_resultat_id, medicament_origen_id, quantitat_utilitzada)
+       SELECT (SELECT id FROM nova_entrada), t.origen_id, t.quantitat
+       FROM UNNEST($11::integer[], $12::decimal[]) AS t(origen_id, quantitat)
+     ),
+     descompte_origen AS (
+       UPDATE medicaments m
+       SET nombre_unitats = m.nombre_unitats - (t.quantitat / m.quantitat_per_unitat)
+       FROM UNNEST($11::integer[], $12::decimal[]) AS t(origen_id, quantitat)
+       WHERE m.id = t.origen_id
+     )
+     SELECT id FROM nova_entrada`,
+    [
+      params.nomMedicament,
+      principiActiu,
+      params.posologiaStandard || null,
+      diesSupressioMax,
+      params.lot,
+      params.nombreUnitats,
+      params.unitatPaquet,
+      quantitatPerUnitatResultat,
+      unitatContingut,
+      preuCompraTotal,
+      origenIds,
+      origenIds.map((id) => quantitatPerOrigen.get(id) ?? 0),
+    ]
+  )
+
+  return { id: rows[0].id, preuCompra: preuCompraTotal, diesSupressio: diesSupressioMax }
 }
 
 /**
@@ -454,6 +611,11 @@ export async function getTractaments(
  * quantitat_per_unitat de la mateixa fila), no cal llegir-lo abans.
  * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ * @remarks Cost (agost 2026, mòdul de Costos): `cost_calculat` es
+ * desa com a "snapshot" en el mateix INSERT —
+ * `(dosiAplicada / quantitatPerUnitat) * preuCompra` del medicament
+ * usat — perquè el cost històric no es mogui si algú edita més tard
+ * el preu de l'entrada d'estoc.
  */
 export async function aplicarTractament(
   ctx: TenantContext,
@@ -475,12 +637,15 @@ export async function aplicarTractament(
     `WITH nous_tractaments AS (
        INSERT INTO tractaments (
          animal_id, medicament_id, data_inici, data_fi_prevista,
-         dosi_aplicada, unitat_dosi, notes, aplicat_per
+         dosi_aplicada, unitat_dosi, notes, aplicat_per, cost_calculat
        )
        SELECT
-         animal_id, $2::integer, $3::date, $4::date,
-         $5::decimal, $6, $7, $8
+         t.animal_id, $2::integer, $3::date, $4::date,
+         $5::decimal, $6, $7, $8,
+         CASE WHEN $5::decimal IS NOT NULL THEN ($5::decimal / m.quantitat_per_unitat) * m.preu_compra ELSE NULL END
        FROM UNNEST($1::integer[]) AS t(animal_id)
+       CROSS JOIN medicaments m
+       WHERE m.id = $2::integer
        RETURNING id
      ),
      descompte_estoc AS (

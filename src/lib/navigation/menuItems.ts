@@ -7,6 +7,7 @@ import {
   Archive,
   Settings,
   Warehouse,
+  Coins,
   type LucideIcon,
 } from 'lucide-react'
 import { cowHead } from '@lucide/lab'
@@ -95,6 +96,12 @@ export const MENU_ITEMS: MenuItem[] = [
     label: 'Arxiu',
     href: '/arxiu',
     icon: Archive,
+    rolsPermesos: ['Admin', 'Veterinari'],
+  },
+  {
+    label: 'Costos',
+    href: '/costos',
+    icon: Coins,
     rolsPermesos: ['Admin', 'Veterinari'],
   },
   {
