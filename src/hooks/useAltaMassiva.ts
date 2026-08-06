@@ -43,6 +43,12 @@ type Assignacio = {
   /** Excloent amb zonaId: cal triar l'un o l'altre, mai els dos. */
   cortId?: number
   zonaId?: number
+  /** Pes mitjà del lot (kg), opcional — es desa com una fila més a registre_pes per a cada animal. */
+  pesMigKg?: number
+  /** Preu per animal, opcional. Excloent amb preuTotalLot. */
+  preuPerAnimal?: number
+  /** Import total del lot, opcional — es reparteix a parts iguals. Excloent amb preuPerAnimal. */
+  preuTotalLot?: number
 }
 
 /**

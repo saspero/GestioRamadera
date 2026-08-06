@@ -135,15 +135,28 @@ ES040123456791,2026-01-20,Mascle,
    · Seleccionar Lot per defecte (existent o crear nou)
      — les files amb lot_nom propi l'ignoren i usen el seu
    · Seleccionar Cort/Nau de destí
+   · Pes mitjà (kg) — opcional
+   · Preu de compra — opcional: per animal, o import total del lot
+     (es reparteix a parts iguals)
         │
         ▼
 5. [Confirmar Alta]
    Si alguna fila indica lot_nom, es resol (o es crea) el lot abans
    d'inserir els animals.
-   INSERT INTO animals (dib, raca_id, data_naixement, sexe, estat_actiu=TRUE)
+   INSERT INTO animals (dib, raca_id, data_naixement, sexe, preu_compra, estat_actiu=TRUE)
    INSERT INTO distribucio_animals (animal_id, lot_id, cort_id, data_entrada=TODAY)
+   INSERT INTO registre_pes (animal_id, data=TODAY, pes_kg) -- si s'ha indicat pes mitjà
    INSERT INTO public.audit_log (accio='ALTA_MASSIVA', nº registres, ...)
 ```
+
+### 4.3b. Pes Mitjà i Preu de Compra [NOU — agost 2026]
+
+Dos camps opcionals al pas d'Assignació Base, aplicats per igual a tots els animals del bloc:
+
+- **Pes mitjà (kg):** es desa com una fila més a `registre_pes` (data = avui) per a cada animal — mateixa taula que el pesatge individual de la fitxa de l'animal.
+- **Preu de compra:** dues maneres excloents d'introduir-lo — "Preu per animal" (el mateix import per a cada animal) o "Import total del lot" (es reparteix a parts iguals entre tots els animals importats). Es desa a `animals.preu_compra`.
+
+Cap dels dos camps bloqueja la importació si es deixa buit. El preu de compra alimenta el "cost d'adquisició" del mòdul de Costos — veure `docs/15_modul_costos.md`.
 
 ### 4.4. Gestió d'Errors en la Importació
 

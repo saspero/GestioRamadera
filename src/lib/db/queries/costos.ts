@@ -2,9 +2,12 @@ import { queryTenant, type TenantContext } from '../client'
 import type { DimensioCost, ResumCostos, CostComparativaLot, CostComparativaAny } from '@/types/costos'
 
 /**
- * Aquest mòdul calcula el cost sanitari + d'alimentació per animal,
- * lot, cobert (zona) o granja, combinant dades de tres fonts:
+ * Aquest mòdul calcula el cost d'adquisició + sanitari + alimentació
+ * per animal, lot, cobert (zona) o granja, combinant dades de quatre
+ * fonts:
  *
+ * - `animals.preu_compra` (exacte, per animal directe — introduït a
+ *   l'alta massiva, agost 2026).
  * - `tractaments.cost_calculat` (exacte, sempre per animal directe).
  * - `consums_pinso_nau`/`moviments_farratge.cost_total` (exacte, per
  *   ZONA — el que l'usuari anomena "cobert" — que pertany a una única
@@ -13,22 +16,22 @@ import type { DimensioCost, ResumCostos, CostComparativaLot, CostComparativaAny 
  *   animals/lots que hi van estar distribuïts, proporcionalment als
  *   dies de cada un dins el període consultat).
  *
- * Per això el cost d'alimentació és EXACTE a nivell de granja I de
- * cobert (els consums es registren directament per zona/cobert), però
+ * Per això el cost d'adquisició i el cost sanitari són sempre exactes;
+ * el cost d'alimentació és EXACTE a nivell de granja i de cobert, però
  * una ESTIMACIÓ a nivell d'animal i de lot (`alimentacioEstimada`).
- * El cost sanitari, en canvi, és sempre exacte.
  *
  * @remarks "Cobert" = Zona/Nau a la BD (mateix criteri terminològic
  * que `FiltresAnimalsSelector.tsx`) — no s'ha de confondre amb `corts`
  * (les corts/pallisses individuals dins d'un cobert, que no tenen
  * consums propis registrats).
  * @remarks Es treballa amb els fets "en brut" (una fila per
- * tractament/consum/dia de distribució) i s'agrega en JS — el volum
- * de dades d'una sola granja és petit, i evita una única query SQL
- * gegant i fràgil.
+ * animal/tractament/consum/dia de distribució) i s'agrega en JS — el
+ * volum de dades d'una sola granja és petit, i evita una única query
+ * SQL gegant i fràgil.
  */
 
-type FetSanitari = {
+/** Fet puntual atribuïble directament a un animal (adquisició o tractament). */
+type FetPerAnimal = {
   animalId: number
   cost: number
   lotId: number | null
@@ -55,12 +58,52 @@ function arrodonir(valor: number): number {
 }
 
 /**
+ * Cost d'adquisició de cada animal amb `preu_compra`, junt amb el
+ * lot/cobert/granja de la seva PRIMERA distribució (la de l'alta) —
+ * i filtrat perquè aquesta data d'entrada caigui dins el període
+ * consultat (el cost és puntual, del moment de l'alta, no recurrent).
+ */
+async function getFetsAdquisicio(ctx: TenantContext, dataInici: string, dataFi: string): Promise<FetPerAnimal[]> {
+  const rows = await queryTenant<{
+    animalId: number
+    cost: string
+    lotId: number | null
+    zonaId: number | null
+    ubicacioId: number | null
+  }>(
+    ctx,
+    `SELECT
+       a.id              AS "animalId",
+       a.preu_compra     AS "cost",
+       primera.lot_id    AS "lotId",
+       COALESCE(c.zona_id, primera.zona_id) AS "zonaId",
+       COALESCE(zc.ubicacio_id, zd.ubicacio_id) AS "ubicacioId"
+     FROM animals a
+     JOIN LATERAL (
+       SELECT d.lot_id, d.cort_id, d.zona_id, d.data_entrada
+       FROM distribucio_animals d
+       WHERE d.animal_id = a.id
+       ORDER BY d.data_entrada ASC
+       LIMIT 1
+     ) primera ON TRUE
+     LEFT JOIN corts c                  ON c.id = primera.cort_id
+     LEFT JOIN zones_infraestructura zc ON zc.id = c.zona_id
+     LEFT JOIN zones_infraestructura zd ON zd.id = primera.zona_id
+     WHERE a.preu_compra IS NOT NULL
+       AND primera.data_entrada >= $1::date
+       AND primera.data_entrada <= $2::date`,
+    [dataInici, dataFi]
+  )
+  return rows.map((r) => ({ ...r, cost: Number(r.cost) }))
+}
+
+/**
  * Cost sanitari de cada tractament amb `cost_calculat`, junt amb el
  * lot/cobert/granja on estava distribuït l'animal EN LA DATA del
  * tractament (no la seva distribució actual) — coherent amb la
  * traçabilitat històrica de la resta de l'aplicació.
  */
-async function getFetsSanitaris(ctx: TenantContext, dataInici: string, dataFi: string): Promise<FetSanitari[]> {
+async function getFetsSanitaris(ctx: TenantContext, dataInici: string, dataFi: string): Promise<FetPerAnimal[]> {
   const rows = await queryTenant<{
     animalId: number
     cost: string
@@ -182,41 +225,61 @@ function agregarAlimentacioDirecte(fetsAlimentacio: FetAlimentacio[], clau: 'ubi
   return resultat
 }
 
-/** Calcula cost sanitari + alimentació + cap de bestiar per a una dimensió i un id concrets. */
+/** Suma directa (exacta) d'un fet-per-animal (adquisició o sanitari) per a una dimensió i un id concrets. */
+function sumarFetPerAnimal(fets: FetPerAnimal[], dimensio: DimensioCost, id: number): number {
+  const clauDe: (f: FetPerAnimal) => number | null =
+    dimensio === 'animal' ? (f) => f.animalId
+    : dimensio === 'lot' ? (f) => f.lotId
+    : dimensio === 'cobert' ? (f) => f.zonaId
+    : (f) => f.ubicacioId
+  return fets.filter((f) => clauDe(f) === id).reduce((a, f) => a + f.cost, 0)
+}
+
+/** Calcula cost d'adquisició + sanitari + alimentació + cap de bestiar per a una dimensió i un id concrets. */
 function calcularCostPerDimensio(
-  fetsSanitaris: FetSanitari[],
+  fetsAdquisicio: FetPerAnimal[],
+  fetsSanitaris: FetPerAnimal[],
   fetsAlimentacio: FetAlimentacio[],
   dies: DiaDistribucio[],
   dimensio: DimensioCost,
   id: number
-): { costSanitari: number; costAlimentacio: number; capBestiar: number } {
+): { costAdquisicio: number; costSanitari: number; costAlimentacio: number; capBestiar: number } {
+  const costAdquisicio = sumarFetPerAnimal(fetsAdquisicio, dimensio, id)
+  const costSanitari = sumarFetPerAnimal(fetsSanitaris, dimensio, id)
+
   if (dimensio === 'animal') {
-    const costSanitari = fetsSanitaris.filter((f) => f.animalId === id).reduce((a, f) => a + f.cost, 0)
     const perAnimal = agregarAlimentacioPerClau(fetsAlimentacio, dies, (d) => d.animalId)
-    return { costSanitari, costAlimentacio: perAnimal.get(id) ?? 0, capBestiar: 1 }
+    return { costAdquisicio, costSanitari, costAlimentacio: perAnimal.get(id) ?? 0, capBestiar: 1 }
   }
   if (dimensio === 'lot') {
-    const costSanitari = fetsSanitaris.filter((f) => f.lotId === id).reduce((a, f) => a + f.cost, 0)
     const perLot = agregarAlimentacioPerClau(fetsAlimentacio, dies, (d) => d.lotId)
     const capBestiar = new Set(dies.filter((d) => d.lotId === id).map((d) => d.animalId)).size
-    return { costSanitari, costAlimentacio: perLot.get(id) ?? 0, capBestiar }
+    return { costAdquisicio, costSanitari, costAlimentacio: perLot.get(id) ?? 0, capBestiar }
   }
   if (dimensio === 'cobert') {
-    const costSanitari = fetsSanitaris.filter((f) => f.zonaId === id).reduce((a, f) => a + f.cost, 0)
     const perCobert = agregarAlimentacioDirecte(fetsAlimentacio, 'zonaId')
     const capBestiar = new Set(dies.filter((d) => d.zonaId === id).map((d) => d.animalId)).size
-    return { costSanitari, costAlimentacio: perCobert.get(id) ?? 0, capBestiar }
+    return { costAdquisicio, costSanitari, costAlimentacio: perCobert.get(id) ?? 0, capBestiar }
   }
   // granja
-  const costSanitari = fetsSanitaris.filter((f) => f.ubicacioId === id).reduce((a, f) => a + f.cost, 0)
   const perGranja = agregarAlimentacioDirecte(fetsAlimentacio, 'ubicacioId')
   const capBestiar = new Set(dies.filter((d) => d.ubicacioId === id).map((d) => d.animalId)).size
-  return { costSanitari, costAlimentacio: perGranja.get(id) ?? 0, capBestiar }
+  return { costAdquisicio, costSanitari, costAlimentacio: perGranja.get(id) ?? 0, capBestiar }
+}
+
+async function carregarFets(ctx: TenantContext, dataInici: string, dataFi: string) {
+  const [fetsAdquisicio, fetsSanitaris, fetsAlimentacio, dies] = await Promise.all([
+    getFetsAdquisicio(ctx, dataInici, dataFi),
+    getFetsSanitaris(ctx, dataInici, dataFi),
+    getFetsAlimentacio(ctx, dataInici, dataFi),
+    getDiesDistribucio(ctx, dataInici, dataFi),
+  ])
+  return { fetsAdquisicio, fetsSanitaris, fetsAlimentacio, dies }
 }
 
 /**
- * Resum de cost (sanitari + alimentació) per a una dimensió, un
- * element i un període concrets.
+ * Resum de cost (adquisició + sanitari + alimentació) per a una
+ * dimensió, un element i un període concrets.
  *
  * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
@@ -225,13 +288,10 @@ export async function getResumCostos(
   ctx: TenantContext,
   params: { dimensio: DimensioCost; id: number; dataInici: string; dataFi: string }
 ): Promise<ResumCostos> {
-  const [fetsSanitaris, fetsAlimentacio, dies] = await Promise.all([
-    getFetsSanitaris(ctx, params.dataInici, params.dataFi),
-    getFetsAlimentacio(ctx, params.dataInici, params.dataFi),
-    getDiesDistribucio(ctx, params.dataInici, params.dataFi),
-  ])
+  const { fetsAdquisicio, fetsSanitaris, fetsAlimentacio, dies } = await carregarFets(ctx, params.dataInici, params.dataFi)
 
-  const { costSanitari, costAlimentacio, capBestiar } = calcularCostPerDimensio(
+  const { costAdquisicio, costSanitari, costAlimentacio, capBestiar } = calcularCostPerDimensio(
+    fetsAdquisicio,
     fetsSanitaris,
     fetsAlimentacio,
     dies,
@@ -244,9 +304,10 @@ export async function getResumCostos(
     id: params.id,
     dataInici: params.dataInici,
     dataFi: params.dataFi,
+    costAdquisicio: arrodonir(costAdquisicio),
     costSanitari: arrodonir(costSanitari),
     costAlimentacio: arrodonir(costAlimentacio),
-    costTotal: arrodonir(costSanitari + costAlimentacio),
+    costTotal: arrodonir(costAdquisicio + costSanitari + costAlimentacio),
     alimentacioEstimada: params.dimensio === 'animal' || params.dimensio === 'lot',
     capBestiar,
   }
@@ -264,10 +325,8 @@ export async function getComparativaLots(
   ctx: TenantContext,
   params: { lotIds: number[]; dataInici: string; dataFi: string }
 ): Promise<CostComparativaLot[]> {
-  const [fetsSanitaris, fetsAlimentacio, dies, lots] = await Promise.all([
-    getFetsSanitaris(ctx, params.dataInici, params.dataFi),
-    getFetsAlimentacio(ctx, params.dataInici, params.dataFi),
-    getDiesDistribucio(ctx, params.dataInici, params.dataFi),
+  const [{ fetsAdquisicio, fetsSanitaris, fetsAlimentacio, dies }, lots] = await Promise.all([
+    carregarFets(ctx, params.dataInici, params.dataFi),
     queryTenant<{ id: number; nomLot: string }>(
       ctx,
       `SELECT id, nom_lot AS "nomLot" FROM lots WHERE id = ANY($1::integer[])`,
@@ -277,17 +336,19 @@ export async function getComparativaLots(
   const nomPerLot = new Map(lots.map((l) => [l.id, l.nomLot]))
 
   return params.lotIds.map((lotId) => {
-    const { costSanitari, costAlimentacio, capBestiar } = calcularCostPerDimensio(
+    const { costAdquisicio, costSanitari, costAlimentacio, capBestiar } = calcularCostPerDimensio(
+      fetsAdquisicio,
       fetsSanitaris,
       fetsAlimentacio,
       dies,
       'lot',
       lotId
     )
-    const costTotal = costSanitari + costAlimentacio
+    const costTotal = costAdquisicio + costSanitari + costAlimentacio
     return {
       lotId,
       nomLot: nomPerLot.get(lotId) ?? `Lot #${lotId}`,
+      costAdquisicio: arrodonir(costAdquisicio),
       costSanitari: arrodonir(costSanitari),
       costAlimentacio: arrodonir(costAlimentacio),
       costTotal: arrodonir(costTotal),
@@ -303,9 +364,9 @@ export async function getComparativaLots(
  * (Ex: cost del lot X els anys 2024/2025/2026).
  *
  * @remarks Cada any es consulta per separat (una crida completa a
- * getFetsSanitaris/getFetsAlimentacio/getDiesDistribucio per any) —
- * simple i correcte, encara que no és la consulta més òptima possible;
- * acceptable pel volum de dades d'una sola granja.
+ * carregarFets per any) — simple i correcte, encara que no és la
+ * consulta més òptima possible; acceptable pel volum de dades d'una
+ * sola granja.
  * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
@@ -319,23 +380,21 @@ export async function getComparativaAnys(
     const dataInici = `${any}-01-01`
     const dataFi = `${any}-12-31`
 
-    const [fetsSanitaris, fetsAlimentacio, dies] = await Promise.all([
-      getFetsSanitaris(ctx, dataInici, dataFi),
-      getFetsAlimentacio(ctx, dataInici, dataFi),
-      getDiesDistribucio(ctx, dataInici, dataFi),
-    ])
+    const { fetsAdquisicio, fetsSanitaris, fetsAlimentacio, dies } = await carregarFets(ctx, dataInici, dataFi)
 
-    const { costSanitari, costAlimentacio, capBestiar } = calcularCostPerDimensio(
+    const { costAdquisicio, costSanitari, costAlimentacio, capBestiar } = calcularCostPerDimensio(
+      fetsAdquisicio,
       fetsSanitaris,
       fetsAlimentacio,
       dies,
       params.dimensio,
       params.id
     )
-    const costTotal = costSanitari + costAlimentacio
+    const costTotal = costAdquisicio + costSanitari + costAlimentacio
 
     resultats.push({
       any,
+      costAdquisicio: arrodonir(costAdquisicio),
       costSanitari: arrodonir(costSanitari),
       costAlimentacio: arrodonir(costAlimentacio),
       costTotal: arrodonir(costTotal),

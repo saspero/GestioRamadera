@@ -496,6 +496,12 @@ export async function resoldreLotsPerNom(
  * @remarks Multitenancy: aïllat via queryTenant/search_path. Una
  * única transacció: si qualsevol INSERT falla, tot es desfà.
  * L'aparellament animal↔lot es fa per dib (únic dins la transacció).
+ * @remarks Pes/preu (agost 2026, tots dos opcionals, mateix valor per
+ * a tots els animals del bloc): `preuCompraPerAnimal` ja arriba
+ * calculat des de l'endpoint (si l'usuari va indicar un import total
+ * del lot, ja s'ha dividit pel nombre d'animals). `pesMigKg`, si
+ * s'informa, es desa com una fila més a `registre_pes` per a cada
+ * animal (data = avui) — mateixa taula que el pesatge individual.
  */
 export async function importarAnimalsMassiu(
   ctx: TenantContext,
@@ -511,6 +517,8 @@ export async function importarAnimalsMassiu(
     lotNouNom: string | null
     cortId?: number
     zonaId?: number
+    pesMigKg?: number
+    preuCompraPerAnimal?: number
   }
 ): Promise<{ nombreCreats: number }> {
   let lotPerDefecte = assignacio.lotId
@@ -539,8 +547,8 @@ export async function importarAnimalsMassiu(
          WITH ORDINALITY AS t(dib, data_naixement, sexe, lot_id, ordinality)
      ),
      nous_animals AS (
-       INSERT INTO animals (dib, raca_id, data_naixement, sexe)
-       SELECT f.dib, $5::integer, f.data_naixement::date, f.sexe::sexe_enum
+       INSERT INTO animals (dib, raca_id, data_naixement, sexe, preu_compra)
+       SELECT f.dib, $5::integer, f.data_naixement::date, f.sexe::sexe_enum, $8::decimal
        FROM files f
        ORDER BY f.ordinality
        RETURNING id, dib
@@ -555,6 +563,12 @@ export async function importarAnimalsMassiu(
        SELECT animal_id, lot_id, $6::integer, $7::integer, CURRENT_DATE
        FROM animals_amb_lot
        RETURNING animal_id, lot_id
+     ),
+     nous_pesos AS (
+       INSERT INTO registre_pes (animal_id, data, pes_kg, registrat_per)
+       SELECT id, CURRENT_DATE, $9::decimal, $10::integer
+       FROM nous_animals
+       WHERE $9::decimal IS NOT NULL
      )
      SELECT animal_id, lot_id FROM noves_distribucions`,
     [
@@ -565,6 +579,9 @@ export async function importarAnimalsMassiu(
       assignacio.racaId ?? null,
       assignacio.cortId ?? null,
       assignacio.zonaId ?? null,
+      assignacio.preuCompraPerAnimal ?? null,
+      assignacio.pesMigKg ?? null,
+      ctx.userId,
     ]
   )
 

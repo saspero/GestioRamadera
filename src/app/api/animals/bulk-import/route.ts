@@ -72,6 +72,13 @@ export async function POST(request: NextRequest) {
       .filter((nom): nom is string => !!nom)
     const mapaLots = await resoldreLotsPerNom(ctx, nomsLotPerFila)
 
+    // Preu (agost 2026): "preu per animal" ja és el valor final; "preu
+    // total del lot" es reparteix a parts iguals entre tots els animals
+    // d'aquesta importació. Els dos camps són excloents (validat pel schema).
+    const preuCompraPerAnimal =
+      assignacio.preuPerAnimal ??
+      (assignacio.preuTotalLot !== undefined ? assignacio.preuTotalLot / animals.length : undefined)
+
     const resultat = await importarAnimalsMassiu(
       ctx,
       animals.map((a) => ({
@@ -80,7 +87,7 @@ export async function POST(request: NextRequest) {
         sexe: (a.sexe || undefined) as 'Mascle' | 'Femella' | undefined,
         lotId: a.lot_nom?.trim() ? mapaLots.get(a.lot_nom.trim()) : undefined,
       })),
-      assignacio
+      { ...assignacio, preuCompraPerAnimal }
     )
 
     await auditLog({

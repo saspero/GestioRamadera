@@ -5,8 +5,9 @@
  * codi anomena Zona/Nau (mateix criteri que
  * `FiltresAnimalsSelector.tsx`, Bloc 4 agost 2026) — el tipus de
  * dades no es renombra, només l'etiqueta visible.
- * @remarks El cost sanitari és sempre exacte (tractaments.cost_calculat
- * és directe per animal). El cost d'alimentació és exacte a nivell de
+ * @remarks El cost sanitari i el cost d'adquisició són sempre exactes
+ * (directes per animal: `tractaments.cost_calculat` i
+ * `animals.preu_compra`). El cost d'alimentació és exacte a nivell de
  * GRANJA i de COBERT (els consums es registren directament per
  * zona/cobert, que pertany a una única granja) — només a nivell
  * d'ANIMAL i de LOT és una ESTIMACIÓ (cost del cobert repartit
@@ -21,6 +22,8 @@ export type ResumCostos = {
   id: number
   dataInici: string
   dataFi: string
+  /** Preu de compra dels animals entrats dins el període (agost 2026, alta massiva). Sempre exacte. */
+  costAdquisicio: number
   costSanitari: number
   costAlimentacio: number
   costTotal: number
@@ -34,6 +37,7 @@ export type ResumCostos = {
 export type CostComparativaLot = {
   lotId: number
   nomLot: string
+  costAdquisicio: number
   costSanitari: number
   costAlimentacio: number
   costTotal: number
@@ -46,6 +50,7 @@ export type CostComparativaLot = {
 /** Fila de la comparativa any a any per a una dimensió/element concrets. */
 export type CostComparativaAny = {
   any: number
+  costAdquisicio: number
   costSanitari: number
   costAlimentacio: number
   costTotal: number

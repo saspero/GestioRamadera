@@ -10,16 +10,18 @@
 
 | Funcionalitat | Estat | Detall |
 |---|---|---|
-| Resum de cost per animal/lot/cobert/granja (secció 2) | ✅ Implementat (agost 2026) | Cost sanitari + alimentació, per període |
+| Resum de cost per animal/lot/cobert/granja (secció 2) | ✅ Implementat (agost 2026) | Cost d'adquisició + sanitari + alimentació, per període |
 | Comparativa entre lots (secció 3) | ✅ Implementat (agost 2026) | Inclou cost per animal per comparar lots de mides diferents |
 | Comparativa entre anys (secció 3) | ✅ Implementat (agost 2026) | Per a una dimensió i un element concrets |
+| Cost d'adquisició | ✅ Implementat (agost 2026) | A partir del preu de compra opcional introduït a l'alta massiva (`docs/08_modul_llistat_actius.md`, secció 4.3b) |
 
 ---
 
 ## 1. Descripció General
 
-Aquest mòdul combina dues fonts de cost ja existents a l'aplicació:
+Aquest mòdul combina tres fonts de cost ja existents a l'aplicació:
 
+- **Adquisició**: `animals.preu_compra`, introduït opcionalment a l'alta massiva (`docs/08_modul_llistat_actius.md`, secció 4.3b) — per animal, o repartit a parts iguals des d'un import total del lot.
 - **Sanitari**: `tractaments.cost_calculat`, desat en el moment d'aplicar cada tractament (`docs/06_modul_sanitari.md`, secció 5).
 - **Alimentació**: `consums_pinso_nau.cost_total` i `moviments_farratge.cost_total`, desats en el moment de cada consum a partir del preu mitjà de compra de la sitja/magatzem (`docs/09_modul_logistica_farratges.md`, secció 4e.6).
 
@@ -33,12 +35,14 @@ Aquest mòdul combina dues fonts de cost ja existents a l'aplicació:
 
 El cost es pot consultar per quatre dimensions: **Animal**, **Lot**, **Cobert** (Zona/Nau — mateixa terminologia que `FiltresAnimalsSelector.tsx`) i **Granja** (Ubicació).
 
-| Dimensió | Cost sanitari | Cost alimentació |
-|---|---|---|
-| Animal | Exacte (`tractaments.animal_id` és directe) | **Estimat** |
-| Lot | Exacte (via `distribucio_animals` vigent a la data del tractament) | **Estimat** |
-| Cobert | Exacte | Exacte |
-| Granja | Exacte | Exacte |
+| Dimensió | Cost adquisició | Cost sanitari | Cost alimentació |
+|---|---|---|---|
+| Animal | Exacte (`animals.id` és directe) | Exacte (`tractaments.animal_id` és directe) | **Estimat** |
+| Lot | Exacte (via la primera `distribucio_animals` de l'animal, la de l'alta) | Exacte (via `distribucio_animals` vigent a la data del tractament) | **Estimat** |
+| Cobert | Exacte | Exacte | Exacte |
+| Granja | Exacte | Exacte | Exacte |
+
+**Cost d'adquisició — puntual, no recurrent:** és el preu de compra de l'animal, atribuït al període en què l'animal va entrar a la granja (la data de la seva primera `distribucio_animals`) — només apareix al resum/comparativa si aquesta data cau dins el període consultat, no es reparteix ni es repeteix en períodes posteriors.
 
 **Per què el cost d'alimentació és una estimació a nivell d'Animal i de Lot:** els consums de pinso/farratge es registren directament per zona/cobert (mai per animal ni per lot concret). Per repartir el cost d'un cobert entre els animals/lots que hi van estar distribuïts, es fa proporcionalment als **dies** que cada animal hi va estar assignat dins el període consultat (`distribucio_animals.data_entrada`/`data_sortida`):
 
@@ -56,11 +60,11 @@ Aquesta estimació es marca sempre com a tal a la UI (`alimentacioEstimada: true
 
 ### 3.1. Resum
 
-Selecció de dimensió + element (desplegable per a Lot/Cobert/Granja, a partir dels mateixos catàlegs que `/api/animals/filtres`; cercador per DIB per a Animal) + rang de dates (per defecte, l'últim any). Mostra el cost sanitari, el cost d'alimentació (amb nota "Estimat" quan aplica) i el cost total, més el cap de bestiar implicat.
+Selecció de dimensió + element (desplegable per a Lot/Cobert/Granja, a partir dels mateixos catàlegs que `/api/animals/filtres`; cercador per DIB per a Animal) + rang de dates (per defecte, l'últim any). Mostra el cost d'adquisició, el cost sanitari, el cost d'alimentació (amb nota "Estimat" quan aplica) i el cost total, més el cap de bestiar implicat.
 
 ### 3.2. Comparativa — Entre lots
 
-Selecció de com a mínim dos lots i un rang de dates. Taula amb cost sanitari, alimentació, total, cap de bestiar i **cost per animal** (cost total ÷ cap de bestiar) per a cada lot — permet comparar lots de mides diferents de manera justa.
+Selecció de com a mínim dos lots i un rang de dates. Taula amb cost d'adquisició, sanitari, alimentació, total, cap de bestiar i **cost per animal** (cost total ÷ cap de bestiar) per a cada lot — permet comparar lots de mides diferents de manera justa.
 
 ### 3.3. Comparativa — Entre anys
 
@@ -72,12 +76,13 @@ Selecció d'una dimensió + element (com al Resum) i com a mínim dos anys. Taul
 
 | Taula | Ús |
 |-------|---|
+| `animals.preu_compra` | Font del cost d'adquisició (migració `19_migracio_preu_compra_animals.sql`) |
 | `tractaments.cost_calculat` | Font del cost sanitari (migració `18_migracio_cost_tractaments.sql`) |
 | `consums_pinso_nau.cost_total`, `moviments_farratge.cost_total` | Font del cost d'alimentació (migració `17_migracio_preu_alimentacio.sql`) |
-| `distribucio_animals` | Base per a l'atribució històrica (sanitari) i el repartiment proporcional per dies (alimentació) |
+| `distribucio_animals` | Base per a l'atribució històrica (adquisició i sanitari) i el repartiment proporcional per dies (alimentació) |
 | `zones_infraestructura`, `ubicacions`, `lots` | Jerarquia cobert → granja, i noms per a la comparativa |
 
-> DDL de les columnes noves a `database/17_migracio_preu_alimentacio.sql` i `database/18_migracio_cost_tractaments.sql`.
+> DDL de les columnes noves a `database/17_migracio_preu_alimentacio.sql`, `database/18_migracio_cost_tractaments.sql` i `database/19_migracio_preu_compra_animals.sql`.
 
 ---
 

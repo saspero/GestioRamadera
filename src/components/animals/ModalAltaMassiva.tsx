@@ -73,6 +73,9 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
   const [lotNouNom, setLotNouNom] = useState('')
   const [zonaId, setZonaId] = useState<number | ''>('')
   const [cortId, setCortId] = useState<number | ''>('')
+  const [pesMigKg, setPesMigKg] = useState('')
+  const [modePreu, setModePreu] = useState<'per_animal' | 'total_lot'>('per_animal')
+  const [preu, setPreu] = useState('')
   const inputFileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -126,6 +129,9 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
     setLotNouNom('')
     setZonaId('')
     setCortId('')
+    setPesMigKg('')
+    setModePreu('per_animal')
+    setPreu('')
     reiniciar()
   }
 
@@ -142,6 +148,9 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
       lotNouNom: lotMode === 'nou' && lotNouNom.trim() ? lotNouNom.trim() : null,
       cortId: cortId !== '' ? Number(cortId) : undefined,
       zonaId: cortId === '' ? Number(zonaId) : undefined,
+      pesMigKg: pesMigKg.trim() ? Number(pesMigKg) : undefined,
+      preuPerAnimal: modePreu === 'per_animal' && preu.trim() ? Number(preu) : undefined,
+      preuTotalLot: modePreu === 'total_lot' && preu.trim() ? Number(preu) : undefined,
     })
   }
 
@@ -411,6 +420,58 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
                   </p>
                 </div>
               )}
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Pes mitjà (kg)
+                  <span className="font-normal text-gray-400"> (opcional — es desa com a pesatge inicial de cada animal)</span>
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={pesMigKg}
+                  onChange={(e) => setPesMigKg(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Preu de compra
+                  <span className="font-normal text-gray-400"> (opcional — es té en compte al mòdul de Costos)</span>
+                </label>
+                <div className="flex gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setModePreu('per_animal')}
+                    className={`px-3 py-1.5 rounded-lg text-sm ${modePreu === 'per_animal' ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+                  >
+                    Preu per animal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModePreu('total_lot')}
+                    className={`px-3 py-1.5 rounded-lg text-sm ${modePreu === 'total_lot' ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+                  >
+                    Import total del lot
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={preu}
+                  onChange={(e) => setPreu(e.target.value)}
+                  placeholder={modePreu === 'per_animal' ? '€ per animal' : '€ total, es reparteix a parts iguals'}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                />
+                {modePreu === 'total_lot' && preu.trim() && filesValides.length > 0 && (
+                  <p className="text-xs text-gray-400 mt-1">
+                    Equival a {(Number(preu) / filesValides.length).toFixed(2)} € per animal ({filesValides.length} animals).
+                  </p>
+                )}
+              </div>
 
               {errorGeneral && (
                 <p className="text-sm text-red-600 bg-red-50 rounded-md px-3 py-2">

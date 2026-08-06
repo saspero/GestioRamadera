@@ -204,7 +204,8 @@ function VistaResum() {
               {' · '}Cap de bestiar implicat: {resum.capBestiar}
             </p>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <TargetaCost etiqueta="Cost d'adquisició" valor={`${formatNumber(resum.costAdquisicio, 2)} €`} />
             <TargetaCost etiqueta="Cost sanitari" valor={`${formatNumber(resum.costSanitari, 2)} €`} />
             <TargetaCost
               etiqueta="Cost alimentació"
@@ -300,6 +301,7 @@ function ComparativaLots() {
               <tr className="text-left text-gray-500 border-b border-gray-100 bg-gray-50">
                 <th className="px-4 py-2 font-medium">Lot</th>
                 <th className="px-4 py-2 font-medium text-right">Cap de bestiar</th>
+                <th className="px-4 py-2 font-medium text-right">Cost adquisició</th>
                 <th className="px-4 py-2 font-medium text-right">Cost sanitari</th>
                 <th className="px-4 py-2 font-medium text-right">Cost alimentació (estimat)</th>
                 <th className="px-4 py-2 font-medium text-right">Cost total</th>
@@ -311,6 +313,7 @@ function ComparativaLots() {
                 <tr key={c.lotId} className="border-b border-gray-50 last:border-0">
                   <td className="px-4 py-2.5 font-medium text-gray-900">{c.nomLot}</td>
                   <td className="px-4 py-2.5 text-right text-gray-700">{c.capBestiar}</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costAdquisicio, 2)} €</td>
                   <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costSanitari, 2)} €</td>
                   <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costAlimentacio, 2)} €</td>
                   <td className="px-4 py-2.5 text-right font-medium text-gray-900">{formatNumber(c.costTotal, 2)} €</td>
@@ -407,6 +410,7 @@ function ComparativaAnys() {
               <tr className="text-left text-gray-500 border-b border-gray-100 bg-gray-50">
                 <th className="px-4 py-2 font-medium">Any</th>
                 <th className="px-4 py-2 font-medium text-right">Cap de bestiar</th>
+                <th className="px-4 py-2 font-medium text-right">Cost adquisició</th>
                 <th className="px-4 py-2 font-medium text-right">Cost sanitari</th>
                 <th className="px-4 py-2 font-medium text-right">Cost alimentació</th>
                 <th className="px-4 py-2 font-medium text-right">Cost total</th>
@@ -418,6 +422,7 @@ function ComparativaAnys() {
                 <tr key={c.any} className="border-b border-gray-50 last:border-0">
                   <td className="px-4 py-2.5 font-medium text-gray-900">{c.any}</td>
                   <td className="px-4 py-2.5 text-right text-gray-700">{c.capBestiar}</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costAdquisicio, 2)} €</td>
                   <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costSanitari, 2)} €</td>
                   <td className="px-4 py-2.5 text-right text-gray-700">
                     {formatNumber(c.costAlimentacio, 2)} €{c.alimentacioEstimada ? ' *' : ''}

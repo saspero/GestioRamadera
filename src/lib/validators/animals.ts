@@ -64,6 +64,13 @@ export const filaAltaMassivaSchema = z.object({
  * ja era opcional a l'alta individual (crearAnimalSchema).
  * @remarks `cortId`/`zonaId` (agost 2026): mateix criteri que
  * crearAnimalSchema — exactament un dels dos, mai els dos alhora.
+ * @remarks `pesMigKg`/`preuPerAnimal`/`preuTotalLot` (agost 2026, tots
+ * opcionals): pes mitjà del lot (es desa com una fila més a
+ * `registre_pes` per a cada animal, amb el mateix valor). Preu:
+ * `preuPerAnimal` (mateix preu per a cada animal) i `preuTotalLot`
+ * (import total del lot, es reparteix a parts iguals) són EXCLOENTS
+ * entre si — mai els dos alhora. Alimenten el "cost d'adquisició" del
+ * mòdul de Costos (docs/15_modul_costos.md).
  */
 export const assignacioBaseSchema = z.object({
   racaId: z.number().int().positive().optional(),
@@ -71,12 +78,18 @@ export const assignacioBaseSchema = z.object({
   lotNouNom: z.string().trim().min(1).max(100).nullable(),
   cortId: z.number().int().positive().optional(),
   zonaId: z.number().int().positive().optional(),
+  pesMigKg: z.number().positive().max(2000).optional(),
+  preuPerAnimal: z.number().nonnegative().optional(),
+  preuTotalLot: z.number().nonnegative().optional(),
 }).refine(
   (data) => data.lotId !== null || (data.lotNouNom !== null && data.lotNouNom.length > 0),
   { message: 'Cal seleccionar un lot existent o indicar el nom d\'un lot nou' }
 ).refine(
   (data) => (data.cortId !== undefined) !== (data.zonaId !== undefined),
   { message: 'Cal seleccionar una nau (i, opcionalment, una cort concreta)', path: ['zonaId'] }
+).refine(
+  (data) => data.preuPerAnimal === undefined || data.preuTotalLot === undefined,
+  { message: 'Indica el preu per animal o el preu total del lot, no els dos alhora', path: ['preuTotalLot'] }
 )
 
 /**
