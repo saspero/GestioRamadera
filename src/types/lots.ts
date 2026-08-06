@@ -33,6 +33,22 @@ export type AnimalDelLot = {
  * lot, i viceversa. Cal que com a mínim un dels tres s'especifiqui.
  * `cortDestiId` i `zonaDestiId` són excloents (mai els dos alhora).
  */
+/**
+ * Payload per editar un lot: nom + pes mitjà i cost per animal
+ * opcionals (agost 2026), aplicats a tots els animals actius
+ * d'aquest lot en el moment de desar.
+ * @remarks `pesMigKg`, si s'informa, es desa com una fila més a
+ * `registre_pes` (nou pesatge, data d'avui) per a cada animal actiu
+ * del lot — mateix criteri que a l'alta massiva. `preuPerAnimal`, si
+ * s'informa, SOBREESCRIU `animals.preu_compra` de cada animal actiu
+ * del lot.
+ */
+export type ActualitzarLotInput = {
+  nomLot: string
+  pesMigKg?: number
+  preuPerAnimal?: number
+}
+
 export type MoureAnimalsInput = {
   animalIds: number[]
   /** Si s'omet, cada animal manté el seu lot actual. */

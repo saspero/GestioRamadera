@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, ArrowRightLeft, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, ArrowRightLeft, Pencil, Trash2 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { formatDate } from '@/lib/format'
 import { queryKeys } from '@/lib/query/queryKeys'
@@ -23,6 +23,7 @@ type ListaLotsProps = {
   lots: LotResum[]
   potEditar: boolean
   onMoureAnimal: (animalId: number, lotOrigenId: number) => void
+  onEditarLot: (lot: LotResum) => void
   onEliminarLot: (lot: LotResum) => void
 }
 
@@ -36,11 +37,13 @@ function FilaLot({
   lot,
   potEditar,
   onMoureAnimal,
+  onEditarLot,
   onEliminarLot,
 }: {
   lot: LotResum
   potEditar: boolean
   onMoureAnimal: (animalId: number, lotOrigenId: number) => void
+  onEditarLot: (lot: LotResum) => void
   onEliminarLot: (lot: LotResum) => void
 }) {
   const [obert, setObert] = useState(false)
@@ -86,13 +89,22 @@ function FilaLot({
           <span className="text-xs text-gray-400">{formatDate(lot.dataCreacio)}</span>
         </button>
         {potEditar && (
-          <button
-            onClick={() => onEliminarLot(lot)}
-            className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100 min-h-[36px] min-w-[36px]"
-            aria-label={`Eliminar lot ${lot.nomLot}`}
-          >
-            <Trash2 size={16} />
-          </button>
+          <>
+            <button
+              onClick={() => onEditarLot(lot)}
+              className="p-2 text-gray-400 hover:text-primary-600 rounded-lg hover:bg-gray-100 min-h-[36px] min-w-[36px]"
+              aria-label={`Editar lot ${lot.nomLot}`}
+            >
+              <Pencil size={16} />
+            </button>
+            <button
+              onClick={() => onEliminarLot(lot)}
+              className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100 min-h-[36px] min-w-[36px]"
+              aria-label={`Eliminar lot ${lot.nomLot}`}
+            >
+              <Trash2 size={16} />
+            </button>
+          </>
         )}
       </div>
 
@@ -212,7 +224,7 @@ function FilaLot({
  * operen sobre els animals d'un lot concret (dades que només es
  * carreguen quan el lot s'expandeix).
  */
-export function LlistaLots({ lots, potEditar, onMoureAnimal, onEliminarLot }: ListaLotsProps) {
+export function LlistaLots({ lots, potEditar, onMoureAnimal, onEditarLot, onEliminarLot }: ListaLotsProps) {
   const [cercaLot, setCercaLot] = useState('')
 
   const lotsFiltrats = useMemo(() => {
@@ -242,7 +254,14 @@ export function LlistaLots({ lots, potEditar, onMoureAnimal, onEliminarLot }: Li
       ) : (
       <div className="space-y-2">
         {dadesPagina.map((lot) => (
-          <FilaLot key={lot.id} lot={lot} potEditar={potEditar} onMoureAnimal={onMoureAnimal} onEliminarLot={onEliminarLot} />
+          <FilaLot
+            key={lot.id}
+            lot={lot}
+            potEditar={potEditar}
+            onMoureAnimal={onMoureAnimal}
+            onEditarLot={onEditarLot}
+            onEliminarLot={onEliminarLot}
+          />
         ))}
       </div>
       )}

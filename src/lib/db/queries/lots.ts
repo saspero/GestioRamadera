@@ -103,6 +103,64 @@ export async function crearLot(
 }
 
 /**
+ * Edita un lot: el nom sempre; el pes mitjà i el cost per animal,
+ * opcionalment, aplicats a tots els animals ACTIUS d'aquest lot en
+ * el moment de desar.
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @param id - Id del lot a editar
+ * @param params - Nom nou, i pes mitjà (kg) / cost per animal (€) opcionals
+ * @returns Nombre d'animals actius del lot als quals s'ha aplicat el pes/preu
+ *
+ * @remarks `pesMigKg`, si s'informa, INSERTa una fila nova a
+ * `registre_pes` (data d'avui) per a cada animal actiu del lot — un
+ * nou pesatge, no sobreescriu l'historial (mateix criteri que
+ * `importarAnimalsMassiu`). `preuPerAnimal`, si s'informa,
+ * SOBREESCRIU `animals.preu_compra` de cada animal actiu del lot —
+ * a diferència del pes, el preu de compra és un valor únic per
+ * animal, no un historial.
+ * @remarks Escriptura atòmica: una única query amb CTEs encadenats,
+ * amb el mateix patró `WHERE $x IS NOT NULL` que `importarAnimalsMassiu`
+ * per ometre les parts opcionals sense trencar la resta de la
+ * transacció.
+ * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function actualitzarLot(
+  ctx: TenantContext,
+  id: number,
+  params: { nomLot: string; pesMigKg?: number; preuPerAnimal?: number }
+): Promise<{ nombreAnimalsActualitzats: number }> {
+  const rows = await queryTenant<{ animal_id: number }>(
+    ctx,
+    `WITH lot_animals AS (
+       SELECT da.animal_id
+       FROM distribucio_animals da
+       JOIN animals a ON a.id = da.animal_id AND a.estat_actiu = TRUE
+       WHERE da.lot_id = $1 AND da.data_sortida IS NULL
+     ),
+     actualitza_nom AS (
+       UPDATE lots SET nom_lot = $2 WHERE id = $1
+     ),
+     actualitza_preu AS (
+       UPDATE animals a
+       SET preu_compra = $3::decimal
+       WHERE a.id IN (SELECT animal_id FROM lot_animals) AND $3::decimal IS NOT NULL
+     ),
+     nous_pesos AS (
+       INSERT INTO registre_pes (animal_id, data, pes_kg, registrat_per)
+       SELECT animal_id, CURRENT_DATE, $4::decimal, $5::integer
+       FROM lot_animals
+       WHERE $4::decimal IS NOT NULL
+     )
+     SELECT animal_id FROM lot_animals`,
+    [id, params.nomLot, params.preuPerAnimal ?? null, params.pesMigKg ?? null, ctx.userId]
+  )
+
+  return { nombreAnimalsActualitzats: rows.length }
+}
+
+/**
  * Elimina un lot, sempre que no tingui cap animal actiu assignat.
  *
  * @param ctx - Context del tenant (schema, usuari, rol)

@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LlistaLots } from '@/components/lots/LlistaLots'
 import { ModalNouLot } from '@/components/lots/ModalNouLot'
+import { ModalEditarLot } from '@/components/lots/ModalEditarLot'
 import { ModalMoureAnimals } from '@/components/lots/ModalMoureAnimals'
 import { useSessio } from '@/lib/session/SessioContext'
 import { queryKeys } from '@/lib/query/queryKeys'
@@ -39,6 +40,7 @@ export default function LotsPage() {
   })
 
   const [modalNouLotObert, setModalNouLotObert] = useState(false)
+  const [lotEditar, setLotEditar] = useState<LotResum | null>(null)
   const [moviment, setMoviment] = useState<{ animalId: number; lotOrigenId: number } | null>(null)
 
   const mutacioEliminarLot = useMutation({
@@ -85,6 +87,7 @@ export default function LotsPage() {
           lots={lots}
           potEditar={potEditar}
           onMoureAnimal={(animalId, lotOrigenId) => setMoviment({ animalId, lotOrigenId })}
+          onEditarLot={(lot) => setLotEditar(lot)}
           onEliminarLot={handleEliminarLot}
         />
       )}
@@ -93,6 +96,14 @@ export default function LotsPage() {
         <ModalNouLot
           onTancar={() => setModalNouLotObert(false)}
           onCreat={() => setModalNouLotObert(false)}
+        />
+      )}
+
+      {lotEditar && (
+        <ModalEditarLot
+          lot={lotEditar}
+          onTancar={() => setLotEditar(null)}
+          onDesat={() => setLotEditar(null)}
         />
       )}
 

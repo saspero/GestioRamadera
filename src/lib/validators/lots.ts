@@ -5,6 +5,18 @@ export const crearLotSchema = z.object({
 })
 
 /**
+ * Edició d'un lot (agost 2026): nom + pes mitjà i cost per animal
+ * opcionals, aplicats als animals actius del lot.
+ * @remarks Mateixos límits que `pesMigKg`/`preuPerAnimal` a
+ * `assignacioBaseSchema` (alta massiva) — vegeu src/lib/validators/animals.ts.
+ */
+export const actualitzarLotSchema = z.object({
+  nomLot: z.string().trim().min(1, 'El nom és obligatori').max(100, 'Nom massa llarg'),
+  pesMigKg: z.number().positive().max(2000).optional(),
+  preuPerAnimal: z.number().nonnegative().optional(),
+})
+
+/**
  * @remarks `lotDestiId` és opcional (agost 2026, decisió confirmada
  * amb l'usuari): abans era obligatori, fent impossible moure un
  * animal a una altra cort sense canviar-lo també de lot. Si s'omet,
@@ -30,4 +42,5 @@ export const moureAnimalsSchema = z.object({
 )
 
 export type CrearLotInput = z.infer<typeof crearLotSchema>
+export type ActualitzarLotInput = z.infer<typeof actualitzarLotSchema>
 export type MoureAnimalsInput = z.infer<typeof moureAnimalsSchema>
