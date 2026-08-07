@@ -228,7 +228,7 @@ export async function registrarConsum(
          magatzem_id, zona_desti_id, data, quantitat, unitat,
          quantitat_kg_real, registrat_per, cost_total
        )
-       SELECT $1, $2, $3, $4, $5, $6, $7, ($6 / 1000) * mf.preu_mitja_tona
+       SELECT $1, $2, $3, $4, $5, $6, $7, ($6::decimal / 1000) * mf.preu_mitja_tona
        FROM magatzems_farratge mf WHERE mf.id = $1
      ),
      actualitza_estoc AS (
