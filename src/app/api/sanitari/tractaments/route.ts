@@ -48,12 +48,18 @@ export async function GET(request: NextRequest) {
  * @param request - Body: AplicarTractamentInput + `lotId` opcional
  * (si `lotId` s'informa, substitueix `animalIds` pels animals
  * actius d'aquell lot)
- * @returns JSON { nombreTractaments: number }, o error 400/401/403/500
+ * @returns JSON { nombreTractaments: number }, o error 400/401/403/409/500
  *
  * @remarks Control d'accés: Admin i Veterinari.
  * @remarks Mode "Per lot": s'expandeix lotId als seus animal_ids
  * actius abans de cridar aplicarTractament() — tots reben la mateixa
  * dosi/data (confirmat amb l'usuari, sense personalització per animal).
+ * @remarks Estoc insuficient (agost 2026, FIX): si la dosi total
+ * supera l'estoc disponible del medicament, es retorna 409 amb un
+ * missatge clar ("No hi ha prou medicament disponible...") en lloc
+ * del 500 genèric que es produïa abans quan la constraint
+ * `medicaments_nombre_unitats_valid` de la BD el rebutjava sense
+ * cap comprovació prèvia a l'aplicació.
  * @remarks Multitenancy: delega a getAnimalIdsDelLot i
  * aplicarTractament (src/lib/db/queries/sanitari.ts), aïllades via
  * queryTenant/search_path.
@@ -96,12 +102,27 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const resultat = await aplicarTractament(ctx, {
-      ...parsed.data,
-      dataFiPrevista: parsed.data.dataFiPrevista || undefined,
-      unitatDosi: parsed.data.unitatDosi || undefined,
-      notes: parsed.data.notes || undefined,
-    })
+    let resultat
+    try {
+      resultat = await aplicarTractament(ctx, {
+        ...parsed.data,
+        dataFiPrevista: parsed.data.dataFiPrevista || undefined,
+        unitatDosi: parsed.data.unitatDosi || undefined,
+        notes: parsed.data.notes || undefined,
+      })
+    } catch (dbError) {
+      const esEstocInsuficient =
+        dbError instanceof Error &&
+        (dbError.message.startsWith('ESTOC_INSUFICIENT') ||
+          dbError.message.includes('medicaments_nombre_unitats_valid'))
+      if (esEstocInsuficient) {
+        const missatge = dbError.message.startsWith('ESTOC_INSUFICIENT')
+          ? dbError.message.replace('ESTOC_INSUFICIENT: ', '')
+          : 'No hi ha prou medicament disponible'
+        return NextResponse.json({ error: missatge }, { status: 409 })
+      }
+      throw dbError
+    }
 
     await auditLog({
       tenantId,

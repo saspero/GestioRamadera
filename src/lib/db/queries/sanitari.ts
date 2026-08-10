@@ -609,6 +609,18 @@ export async function getTractaments(
  * decimals (Ex: 9,4 ampolles de 50ml restants després de descomptar
  * 30ml). El càlcul es fa dins la mateixa UPDATE (referenciant
  * quantitat_per_unitat de la mateixa fila), no cal llegir-lo abans.
+ * @remarks Estoc insuficient (agost 2026, FIX — decisió confirmada
+ * amb l'usuari): a diferència d'altres mòduls (Logística), aquí SÍ
+ * es bloqueja — es comprova l'estoc disponible abans de descomptar i
+ * es llença un Error amb prefix `ESTOC_INSUFICIENT` si la dosi total
+ * supera l'estoc actual, en lloc de deixar-ho caure a la constraint
+ * `medicaments_nombre_unitats_valid` de la BD (que produïa un 500
+ * genèric en lloc d'un missatge clar). La comprovació i el descompte
+ * NO són atòmics entre si (dues consultes seguides) — la constraint
+ * de BD es manté com a xarxa de seguretat davant d'una condició de
+ * cursa (dos tractaments simultanis pel mateix medicament), i
+ * l'endpoint tradueix també aquest cas al mateix missatge (veure
+ * src/app/api/sanitari/tractaments/route.ts).
  * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  * @remarks Cost (agost 2026, mòdul de Costos): `cost_calculat` es
@@ -631,6 +643,32 @@ export async function aplicarTractament(
 ): Promise<{ nombreTractaments: number }> {
   const animalIds = params.animalIds
   const dosiTotal = (params.dosiAplicada ?? 0) * animalIds.length
+
+  if (dosiTotal > 0) {
+    const estoc = await queryTenant<{
+      nombreUnitats: string
+      quantitatPerUnitat: string
+      unitatContingut: string
+      nomMedicament: string
+    }>(
+      ctx,
+      `SELECT m.nombre_unitats AS "nombreUnitats", m.quantitat_per_unitat AS "quantitatPerUnitat",
+              m.unitat_contingut AS "unitatContingut", mc.nom_medicament AS "nomMedicament"
+       FROM medicaments m
+       JOIN medicaments_cataleg mc ON mc.id = m.medicament_cataleg_id
+       WHERE m.id = $1`,
+      [params.medicamentId]
+    )
+    const fila = estoc[0]
+    if (fila) {
+      const disponible = Number(fila.nombreUnitats) * Number(fila.quantitatPerUnitat)
+      if (dosiTotal > disponible) {
+        throw new Error(
+          `ESTOC_INSUFICIENT: només queden ${disponible.toFixed(2)} ${fila.unitatContingut} disponibles de ${fila.nomMedicament} (calen ${dosiTotal.toFixed(2)} ${fila.unitatContingut})`
+        )
+      }
+    }
+  }
 
   const rows = await queryTenant<{ id: number }>(
     ctx,

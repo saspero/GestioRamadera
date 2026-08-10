@@ -22,7 +22,7 @@
 
 - **Permisos:** Treballador ara té accés de només lectura al mòdul (el disseny original, secció 1, l'excloïa completament). Manté el mateix patró ja aplicat a Granja/Corts, Lots i Animals.
 - **Duplicats al CSV (secció 3.3):** el disseny original oferia triar entre "Actualitzar l'estoc" o "Crear un registre independent". S'ha optat per **actualitzar sempre automàticament**, sense preguntar-ho a l'usuari — simplifica el flux i evita duplicats accidentals de medicaments amb el mateix nom+lot.
-- **Estoc negatiu en aplicar tractament (secció 4.2):** el sistema NO bloqueja l'aplicació d'un tractament si la dosi total supera l'estoc disponible. L'estoc pot quedar negatiu; es gestiona manualment (revisió de l'inventari).
+- **Estoc insuficient en aplicar tractament (secció 4.2) [CORREGIT — agost 2026]:** el sistema **bloqueja** l'aplicació d'un tractament si la dosi total supera l'estoc disponible, amb un missatge clar ("No hi ha prou medicament disponible..."). Fins agost 2026 no hi havia cap comprovació prèvia i l'INSERT queia directament a la constraint `medicaments_nombre_unitats_valid` de la base de dades, produint un error 500 genèric en lloc d'un avís entenedor — decisió confirmada amb l'usuari arran d'aquest incident: a diferència d'altres mòduls (Logística, on l'estoc negatiu és una informació, no un error), aquí SÍ es bloqueja.
 - **Connexió pendent:** el botó "Aplicar tractament" en mode individual des de la fitxa d'un animal (docs/08_modul_llistat_actius.md) encara no està connectat — el component `ModalAplicarTractament` ja suporta aquest mode (`animalIdPreseleccionat`), però la crida des de `FitxaAnimalModal.tsx` queda per a un proper lliurament.
 
 ---
@@ -237,8 +237,9 @@ Usuari revisa i confirma
 3. Introduir: data d'inici, dosi aplicada, unitat de dosi, data de fi prevista (opcional), notes.
 4. El sistema calcula automàticament la **data d'alliberament**: `data_inici + dies_supressio`.
 5. En confirmar:
+   - Es comprova que l'estoc disponible (`nombre_unitats × quantitat_per_unitat`) cobreixi la dosi total — si no n'hi ha prou, es rebutja amb un error clar (409) i no es crea res (secció 0.1).
    - Es crea el registre a la taula `tractaments`.
-   - Es desconta la dosi del `quantitat_estoc` del medicament.
+   - Es desconta la dosi de `nombre_unitats` del medicament (`dosi_total / quantitat_per_unitat`).
    - L'animal queda en **bloqueig comercial** fins a la `data_alliberament`.
 
 ### 4.3. Bloqueig Comercial per Supressió
