@@ -34,7 +34,7 @@ Aquest mòdul combina tres fonts de cost ja existents a l'aplicació:
 
 ## 2. Dimensions i Exactitud
 
-El cost es pot consultar per quatre dimensions: **Animal**, **Lot**, **Cobert** (Zona/Nau — mateixa terminologia que `FiltresAnimalsSelector.tsx`) i **Granja** (Ubicació).
+El cost es pot consultar per quatre dimensions, en aquest ordre a la UI (agost 2026, decisió confirmada amb l'usuari): **Granja** (Ubicació), **Lot**, **Cobert** (Zona/Nau — mateixa terminologia que `FiltresAnimalsSelector.tsx`) i **Animal**.
 
 | Dimensió | Cost adquisició | Cost sanitari | Cost alimentació |
 |---|---|---|---|
@@ -61,7 +61,9 @@ Aquesta estimació es marca sempre com a tal a la UI (`alimentacioEstimada: true
 
 ### 3.1. Resum
 
-Selecció de dimensió + element (desplegable per a Lot/Cobert/Granja, a partir dels mateixos catàlegs que `/api/animals/filtres`; cercador per DIB per a Animal) + rang de dates (per defecte, l'últim any). Mostra el cost d'adquisició, el cost sanitari, el cost d'alimentació (amb nota "Estimat" quan aplica) i el cost total, més el cap de bestiar implicat.
+Selecció de dimensió + element (desplegable per a Granja/Lot/Cobert, a partir dels mateixos catàlegs que `/api/animals/filtres`; cercador per DIB per a Animal) + rang de dates (per defecte, l'últim any). Mostra el cost d'adquisició, el cost sanitari, el cost d'alimentació (amb nota "Estimat" quan aplica) i el cost total, més el cap de bestiar implicat.
+
+**Per defecte (agost 2026, decisió confirmada amb l'usuari):** dimensió **Granja** — abans "Lot", que sempre exigia triar-ne un abans de veure cap xifra. Si el tenant només gestiona una granja, l'element es preselecciona automàticament perquè el resum de costos totals aparegui ja en entrar a la pantalla, sense cap clic addicional; amb més d'una granja, cal triar-ne una igualment (no hi ha un "total combinat de totes les granges").
 
 ### 3.2. Comparativa — Entre lots
 
@@ -69,7 +71,9 @@ Selecció de com a mínim dos lots i un rang de dates. Taula amb cost d'adquisic
 
 ### 3.3. Comparativa — Entre anys
 
-Selecció d'una dimensió + element (com al Resum) i com a mínim dos anys. Taula amb el mateix desglossament any a any (cada any es defineix com 1 de gener – 31 de desembre).
+Selecció d'una dimensió + element (com al Resum) i com a mínim dos anys (per defecte, l'any actual i l'anterior). Taula amb el mateix desglossament any a any (cada any es defineix com 1 de gener – 31 de desembre).
+
+**Per defecte:** dimensió **Granja**, amb el mateix criteri i la mateixa preselecció automàtica (si n'hi ha només una) que la pestanya Resum (secció 3.1) — abans per defecte mostrava la comparativa d'un lot concret, no els totals de l'explotació.
 
 ### 3.4. Visualització amb gràfics [NOU — agost 2026]
 

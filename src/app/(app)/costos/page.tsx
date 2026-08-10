@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { formatNumber } from '@/lib/format'
 import { queryKeys } from '@/lib/query/queryKeys'
@@ -12,11 +12,12 @@ import { COLOR_ADQUISICIO, COLOR_SANITARI, COLOR_ALIMENTACIO } from '@/lib/costo
 import { BarraApiladaCost } from '@/components/costos/BarraApiladaCost'
 import { GraficComparativaCost, type ItemComparativaCost } from '@/components/costos/GraficComparativaCost'
 
+/** Ordre de visualització dels botons de dimensió (agost 2026, decisió confirmada amb l'usuari): granja → lot → cobert → animal. */
 const ETIQUETES_DIMENSIO: Record<DimensioCost, string> = {
-  animal: 'Animal',
+  granja: 'Granja',
   lot: 'Lot',
   cobert: 'Cobert',
-  granja: 'Granja',
+  animal: 'Animal',
 }
 
 function faUnAny(): string {
@@ -149,13 +150,34 @@ function TargetaCost({
   )
 }
 
-/** Pestanya "Resum": cost sanitari + alimentació per a una dimensió/element/període concrets. */
+/**
+ * Pestanya "Resum": cost sanitari + alimentació per a una
+ * dimensió/element/període concrets.
+ *
+ * @remarks Dimensió per defecte "Granja" (agost 2026, decisió
+ * confirmada amb l'usuari) — abans "Lot", obligava a triar-ne un
+ * abans de veure cap xifra. Si el tenant només té una granja, se
+ * selecciona automàticament perquè el resum de costos totals aparegui
+ * ja en entrar a la pantalla, sense cap clic addicional.
+ */
 function VistaResum() {
-  const [dimensio, setDimensio] = useState<DimensioCost>('lot')
+  const [dimensio, setDimensio] = useState<DimensioCost>('granja')
   const [elementId, setElementId] = useState<number | ''>('')
   const [etiquetaElement, setEtiquetaElement] = useState('')
   const [dataInici, setDataInici] = useState(faUnAny())
   const [dataFi, setDataFi] = useState(avui())
+
+  const { data: filtres } = useQuery<FiltresAnimals>({
+    queryKey: queryKeys.animals.filtres,
+    queryFn: () => fetch('/api/animals/filtres').then((res) => res.json()),
+  })
+
+  useEffect(() => {
+    if (dimensio === 'granja' && elementId === '' && filtres?.ubicacions.length === 1) {
+      setElementId(filtres.ubicacions[0].id)
+      setEtiquetaElement(filtres.ubicacions[0].nom)
+    }
+  }, [dimensio, elementId, filtres])
 
   function canviarDimensio(d: DimensioCost) {
     setDimensio(d)
@@ -391,14 +413,34 @@ function ComparativaLots() {
 }
 
 /** Sub-pestanya "Entre anys" de la Comparativa. */
+/**
+ * @remarks Dimensió per defecte "Granja" (agost 2026, decisió
+ * confirmada amb l'usuari) — abans "Lot", mostrava per defecte la
+ * comparativa d'un lot concret en lloc dels totals de l'explotació.
+ * Si el tenant només té una granja, se selecciona automàticament
+ * perquè els totals apareguin ja en entrar a la pestanya (combinat
+ * amb els dos anys ja preseleccionats per defecte).
+ */
 function ComparativaAnys() {
-  const [dimensio, setDimensio] = useState<DimensioCost>('lot')
+  const [dimensio, setDimensio] = useState<DimensioCost>('granja')
   const [elementId, setElementId] = useState<number | ''>('')
   const [etiquetaElement, setEtiquetaElement] = useState('')
 
   const anyActual = new Date().getFullYear()
   const anysDisponibles = [0, 1, 2, 3, 4, 5].map((i) => anyActual - i)
   const [anysSeleccionats, setAnysSeleccionats] = useState<number[]>([anyActual, anyActual - 1])
+
+  const { data: filtres } = useQuery<FiltresAnimals>({
+    queryKey: queryKeys.animals.filtres,
+    queryFn: () => fetch('/api/animals/filtres').then((res) => res.json()),
+  })
+
+  useEffect(() => {
+    if (dimensio === 'granja' && elementId === '' && filtres?.ubicacions.length === 1) {
+      setElementId(filtres.ubicacions[0].id)
+      setEtiquetaElement(filtres.ubicacions[0].nom)
+    }
+  }, [dimensio, elementId, filtres])
 
   function canviarDimensio(d: DimensioCost) {
     setDimensio(d)

@@ -14,7 +14,7 @@
  * proporcionalment segons els dies que cada animal hi va estar
  * distribuït). Vegeu `alimentacioEstimada`.
  */
-export type DimensioCost = 'animal' | 'lot' | 'cobert' | 'granja'
+export type DimensioCost = 'granja' | 'lot' | 'cobert' | 'animal'
 
 /** Resum de cost per a una dimensió i un element concrets, en un període. */
 export type ResumCostos = {
