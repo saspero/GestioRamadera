@@ -29,8 +29,24 @@ export type ResumCostos = {
   costTotal: number
   /** TRUE si costAlimentacio és una estimació repartida (dimensio === 'animal' | 'lot'). */
   alimentacioEstimada: boolean
-  /** Nombre d'animals diferents implicats en el període (1 si dimensio === 'animal'). */
+  /** Nombre d'animals diferents implicats en el període (1 si dimensio === 'animal') — inclou els donats de baixa. */
   capBestiar: number
+  /**
+   * Nombre d'animals que continuen actius (agost 2026) — subconjunt
+   * de `capBestiar` que exclou els donats de baixa durant el
+   * període. És el divisor real de `costPerAnimal`.
+   */
+  capBestiarActiu: number
+  /**
+   * Cost mitjà per vedell (agost 2026): `costTotal / capBestiarActiu`,
+   * NO `/ capBestiar`. Si hi ha hagut baixes dins el període, el seu
+   * cost acumulat fins al moment de la baixa (adquisició + sanitari +
+   * la part proporcional d'alimentació) ja és dins `costTotal` — en
+   * dividir només entre els animals que continuen (`capBestiarActiu`),
+   * aquest cost s'imputa efectivament a la resta del lot/cobert/granja.
+   * 0 si `capBestiarActiu` és 0 (no en queda cap d'actiu).
+   */
+  costPerAnimal: number
 }
 
 /** Fila de la comparativa entre lots seleccionats. */
@@ -41,8 +57,11 @@ export type CostComparativaLot = {
   costSanitari: number
   costAlimentacio: number
   costTotal: number
+  /** Nombre d'animals diferents implicats en el període — inclou els donats de baixa. */
   capBestiar: number
-  /** costTotal / capBestiar — permet comparar lots de mides diferents. 0 si capBestiar és 0. */
+  /** Nombre d'animals que continuen actius — divisor real de `costPerAnimal` (agost 2026). */
+  capBestiarActiu: number
+  /** costTotal / capBestiarActiu — imputa el cost de les baixes a la resta del lot. 0 si capBestiarActiu és 0. */
   costPerAnimal: number
   alimentacioEstimada: boolean
 }
@@ -54,7 +73,11 @@ export type CostComparativaAny = {
   costSanitari: number
   costAlimentacio: number
   costTotal: number
+  /** Nombre d'animals diferents implicats en el període — inclou els donats de baixa. */
   capBestiar: number
+  /** Nombre d'animals que continuen actius — divisor real de `costPerAnimal` (agost 2026). */
+  capBestiarActiu: number
+  /** costTotal / capBestiarActiu — imputa el cost de les baixes a la resta del lot/cobert/granja. 0 si capBestiarActiu és 0. */
   costPerAnimal: number
   alimentacioEstimada: boolean
 }

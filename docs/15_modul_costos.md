@@ -15,6 +15,7 @@
 | Comparativa entre anys (secció 3) | ✅ Implementat (agost 2026) | Per a una dimensió i un element concrets |
 | Cost d'adquisició | ✅ Implementat (agost 2026) | A partir del preu de compra opcional introduït a l'alta massiva (`docs/08_modul_llistat_actius.md`, secció 4.3b) |
 | Visualització amb gràfics (secció 3.4) | ✅ Implementat (agost 2026) | Barra apilada al Resum; columnes apilades a la Comparativa — veure secció 3.4 |
+| Cost mitjà per vedell + imputació de baixes (secció 2.1) | ✅ Implementat (agost 2026) | `costTotal ÷ capBestiarActiu` — el cost dels animals donats de baixa dins el període s'imputa a la resta |
 
 ---
 
@@ -55,19 +56,34 @@ Aquesta estimació es marca sempre com a tal a la UI (`alimentacioEstimada: true
 
 **Atribució històrica del cost sanitari:** cada tractament s'atribueix al lot/cobert/granja on estava distribuït l'animal **en la data del tractament** (`data_inici`), no a la seva distribució actual — coherent amb la traçabilitat de la resta de l'aplicació.
 
+### 2.1. Cost mitjà per vedell i imputació de baixes [NOU — agost 2026]
+
+Cada dimensió/element exposa dos comptadors, no un:
+
+- **`capBestiar`** — nombre d'animals diferents que van passar per la dimensió durant el període, **incloent-hi els donats de baixa** (venda o mort). És informatiu ("cap de bestiar implicat").
+- **`capBestiarActiu`** — el subconjunt de `capBestiar` que **continua actiu** (`animals.estat_actiu = TRUE`). És el divisor real del **cost mitjà per vedell**.
+
+```
+costPerAnimal = costTotal / capBestiarActiu        (NO / capBestiar)
+```
+
+**Per què — decisió confirmada amb l'usuari:** cap dels tres components de `costTotal` (adquisició, sanitari, ni la part proporcional d'alimentació per dies) es filtra per `estat_actiu` — el cost acumulat per un animal donat de baixa durant el període (fins al moment de la baixa) ja hi és inclòs. En dividir només entre els animals que **continuen** a la dimensió (`capBestiarActiu`), aquest cost s'imputa efectivament **a la resta del lot/cobert/granja**, en lloc de diluir-se entre tots els animals que hi han passat (inclosos els que ja no hi són) o de perdre's silenciosament.
+
+La UI (Resum i Comparativa) mostra sempre els dos comptadors i avisa quan hi ha diferència ("N donat(s) de baixa — el seu cost s'imputa a la resta").
+
 ---
 
 ## 3. Pantalles
 
 ### 3.1. Resum
 
-Selecció de dimensió + element (desplegable per a Granja/Lot/Cobert, a partir dels mateixos catàlegs que `/api/animals/filtres`; cercador per DIB per a Animal) + rang de dates (per defecte, l'últim any). Mostra el cost d'adquisició, el cost sanitari, el cost d'alimentació (amb nota "Estimat" quan aplica) i el cost total, més el cap de bestiar implicat.
+Selecció de dimensió + element (desplegable per a Granja/Lot/Cobert, a partir dels mateixos catàlegs que `/api/animals/filtres`; cercador per DIB per a Animal) + rang de dates (per defecte, l'últim any). Mostra el cost d'adquisició, el cost sanitari, el cost d'alimentació (amb nota "Estimat" quan aplica), el cost total, el **cost mitjà per vedell** (secció 2.1) i el cap de bestiar implicat.
 
 **Per defecte (agost 2026, decisió confirmada amb l'usuari):** dimensió **Granja** — abans "Lot", que sempre exigia triar-ne un abans de veure cap xifra. Si el tenant només gestiona una granja, l'element es preselecciona automàticament perquè el resum de costos totals aparegui ja en entrar a la pantalla, sense cap clic addicional; amb més d'una granja, cal triar-ne una igualment (no hi ha un "total combinat de totes les granges").
 
 ### 3.2. Comparativa — Entre lots
 
-Selecció de com a mínim dos lots i un rang de dates. Taula amb cost d'adquisició, sanitari, alimentació, total, cap de bestiar i **cost per animal** (cost total ÷ cap de bestiar) per a cada lot — permet comparar lots de mides diferents de manera justa.
+Selecció de com a mínim dos lots i un rang de dates. Taula amb cost d'adquisició, sanitari, alimentació, total, cap de bestiar i **cost per vedell** (`costTotal ÷ capBestiarActiu`, secció 2.1) per a cada lot — permet comparar lots de mides diferents de manera justa i imputa el cost de les baixes a la resta del lot.
 
 ### 3.3. Comparativa — Entre anys
 
@@ -97,6 +113,7 @@ Redisseny confirmat amb l'usuari ("visualització més àgil i visual"), constru
 | `tractaments.cost_calculat` | Font del cost sanitari (migració `18_migracio_cost_tractaments.sql`) |
 | `consums_pinso_nau.cost_total`, `moviments_farratge.cost_total` | Font del cost d'alimentació (migració `17_migracio_preu_alimentacio.sql`) |
 | `distribucio_animals` | Base per a l'atribució històrica (adquisició i sanitari) i el repartiment proporcional per dies (alimentació) |
+| `animals.estat_actiu` | Base de `capBestiarActiu` (secció 2.1) — distingeix els animals que continuen actius dels donats de baixa dins el període |
 | `zones_infraestructura`, `ubicacions`, `lots` | Jerarquia cobert → granja, i noms per a la comparativa |
 
 > DDL de les columnes noves a `database/17_migracio_preu_alimentacio.sql`, `database/18_migracio_cost_tractaments.sql` i `database/19_migracio_preu_compra_animals.sql`.

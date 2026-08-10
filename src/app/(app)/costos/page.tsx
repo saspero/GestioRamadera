@@ -270,6 +270,23 @@ function VistaResum() {
           </div>
 
           <div className="bg-white rounded-lg border border-gray-200 p-4">
+            <p className="text-sm text-gray-500">Cost mitjà per vedell</p>
+            <p className="text-2xl font-bold text-gray-900 mt-1">
+              {formatNumber(resum.costPerAnimal, 2)} € <span className="text-sm font-normal text-gray-400">/ vedell</span>
+            </p>
+            <p className="text-xs text-gray-400 mt-1">
+              Cost total ÷ {resum.capBestiarActiu} vedell{resum.capBestiarActiu === 1 ? '' : 's'} actiu
+              {resum.capBestiarActiu === 1 ? '' : 's'}
+            </p>
+            {resum.capBestiar > resum.capBestiarActiu && (
+              <p className="text-xs text-amber-700 mt-1">
+                {resum.capBestiar - resum.capBestiarActiu} donat{resum.capBestiar - resum.capBestiarActiu === 1 ? '' : 's'} de baixa
+                dins el període — el seu cost s&apos;imputa a la resta.
+              </p>
+            )}
+          </div>
+
+          <div className="bg-white rounded-lg border border-gray-200 p-4">
             <BarraApiladaCost
               etiquetaGrup={etiquetaElement || ETIQUETES_DIMENSIO[dimensio]}
               costAdquisicio={resum.costAdquisicio}
@@ -385,23 +402,38 @@ function ComparativaLots() {
                 <th className="px-4 py-2 font-medium text-right">Cost sanitari</th>
                 <th className="px-4 py-2 font-medium text-right">Cost alimentació (estimat)</th>
                 <th className="px-4 py-2 font-medium text-right">Cost total</th>
-                <th className="px-4 py-2 font-medium text-right">Cost / animal</th>
+                <th className="px-4 py-2 font-medium text-right">Cost / vedell</th>
               </tr>
             </thead>
             <tbody>
-              {comparativa.map((c) => (
-                <tr key={c.lotId} className="border-b border-gray-50 last:border-0">
-                  <td className="px-4 py-2.5 font-medium text-gray-900">{c.nomLot}</td>
-                  <td className="px-4 py-2.5 text-right text-gray-700">{c.capBestiar}</td>
-                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costAdquisicio, 2)} €</td>
-                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costSanitari, 2)} €</td>
-                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costAlimentacio, 2)} €</td>
-                  <td className="px-4 py-2.5 text-right font-medium text-gray-900">{formatNumber(c.costTotal, 2)} €</td>
-                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costPerAnimal, 2)} €</td>
-                </tr>
-              ))}
+              {comparativa.map((c) => {
+                const baixes = c.capBestiar - c.capBestiarActiu
+                return (
+                  <tr key={c.lotId} className="border-b border-gray-50 last:border-0">
+                    <td className="px-4 py-2.5 font-medium text-gray-900">{c.nomLot}</td>
+                    <td className="px-4 py-2.5 text-right text-gray-700">
+                      {c.capBestiar}
+                      {baixes > 0 && (
+                        <span className="text-amber-700" title={`${baixes} donat(s) de baixa — cost imputat a la resta del lot`}>
+                          {' '}*
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costAdquisicio, 2)} €</td>
+                    <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costSanitari, 2)} €</td>
+                    <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costAlimentacio, 2)} €</td>
+                    <td className="px-4 py-2.5 text-right font-medium text-gray-900">{formatNumber(c.costTotal, 2)} €</td>
+                    <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costPerAnimal, 2)} €</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
+          {comparativa.some((c) => c.capBestiar > c.capBestiarActiu) && (
+            <p className="px-4 py-2 text-xs text-amber-700">
+              * Hi ha hagut baixes dins el període — el seu cost s&apos;imputa a la resta del lot (Cost / vedell = Cost total ÷ Cap de bestiar actiu).
+            </p>
+          )}
         </div>
       )}
 
@@ -533,27 +565,42 @@ function ComparativaAnys() {
                 <th className="px-4 py-2 font-medium text-right">Cost sanitari</th>
                 <th className="px-4 py-2 font-medium text-right">Cost alimentació</th>
                 <th className="px-4 py-2 font-medium text-right">Cost total</th>
-                <th className="px-4 py-2 font-medium text-right">Cost / animal</th>
+                <th className="px-4 py-2 font-medium text-right">Cost / vedell</th>
               </tr>
             </thead>
             <tbody>
-              {[...comparativa].sort((a, b) => a.any - b.any).map((c) => (
-                <tr key={c.any} className="border-b border-gray-50 last:border-0">
-                  <td className="px-4 py-2.5 font-medium text-gray-900">{c.any}</td>
-                  <td className="px-4 py-2.5 text-right text-gray-700">{c.capBestiar}</td>
-                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costAdquisicio, 2)} €</td>
-                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costSanitari, 2)} €</td>
-                  <td className="px-4 py-2.5 text-right text-gray-700">
-                    {formatNumber(c.costAlimentacio, 2)} €{c.alimentacioEstimada ? ' *' : ''}
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-medium text-gray-900">{formatNumber(c.costTotal, 2)} €</td>
-                  <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costPerAnimal, 2)} €</td>
-                </tr>
-              ))}
+              {[...comparativa].sort((a, b) => a.any - b.any).map((c) => {
+                const baixes = c.capBestiar - c.capBestiarActiu
+                return (
+                  <tr key={c.any} className="border-b border-gray-50 last:border-0">
+                    <td className="px-4 py-2.5 font-medium text-gray-900">{c.any}</td>
+                    <td className="px-4 py-2.5 text-right text-gray-700">
+                      {c.capBestiar}
+                      {baixes > 0 && (
+                        <span className="text-amber-700" title={`${baixes} donat(s) de baixa — cost imputat a la resta`}>
+                          {' '}†
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costAdquisicio, 2)} €</td>
+                    <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costSanitari, 2)} €</td>
+                    <td className="px-4 py-2.5 text-right text-gray-700">
+                      {formatNumber(c.costAlimentacio, 2)} €{c.alimentacioEstimada ? ' *' : ''}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-medium text-gray-900">{formatNumber(c.costTotal, 2)} €</td>
+                    <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(c.costPerAnimal, 2)} €</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
           {comparativa.some((c) => c.alimentacioEstimada) && (
             <p className="px-4 py-2 text-xs text-amber-700">* Cost d&apos;alimentació estimat, repartit proporcionalment.</p>
+          )}
+          {comparativa.some((c) => c.capBestiar > c.capBestiarActiu) && (
+            <p className="px-4 py-2 text-xs text-amber-700">
+              † Hi ha hagut baixes dins l&apos;any — el seu cost s&apos;imputa a la resta (Cost / vedell = Cost total ÷ Cap de bestiar actiu).
+            </p>
           )}
         </div>
       )}
