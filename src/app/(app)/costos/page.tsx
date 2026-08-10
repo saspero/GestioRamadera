@@ -8,6 +8,9 @@ import { useSessio } from '@/lib/session/SessioContext'
 import type { FiltresAnimals } from '@/types/animals-extra'
 import type { AnimalActiu } from '@/types/db'
 import type { DimensioCost, ResumCostos, CostComparativaLot, CostComparativaAny } from '@/types/costos'
+import { COLOR_ADQUISICIO, COLOR_SANITARI, COLOR_ALIMENTACIO } from '@/lib/costos/colors'
+import { BarraApiladaCost } from '@/components/costos/BarraApiladaCost'
+import { GraficComparativaCost, type ItemComparativaCost } from '@/components/costos/GraficComparativaCost'
 
 const ETIQUETES_DIMENSIO: Record<DimensioCost, string> = {
   animal: 'Animal',
@@ -116,10 +119,30 @@ function SelectorElement({
   )
 }
 
-function TargetaCost({ etiqueta, valor, nota }: { etiqueta: string; valor: string; nota?: string }) {
+function TargetaCost({
+  etiqueta,
+  valor,
+  nota,
+  color,
+}: {
+  etiqueta: string
+  valor: string
+  nota?: string
+  /** Color de la categoria (agost 2026) — mateix color que el seu segment a BarraApiladaCost, per lligar visualment targeta i gràfic. */
+  color?: string
+}) {
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4">
-      <p className="text-sm text-gray-500">{etiqueta}</p>
+      <p className="text-sm text-gray-500 flex items-center gap-1.5">
+        {color && (
+          <span
+            className="inline-block w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: color }}
+            aria-hidden="true"
+          />
+        )}
+        {etiqueta}
+      </p>
       <p className="text-2xl font-bold text-gray-900 mt-1">{valor}</p>
       {nota && <p className="text-xs text-amber-700 mt-1">{nota}</p>}
     </div>
@@ -205,14 +228,32 @@ function VistaResum() {
             </p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <TargetaCost etiqueta="Cost d'adquisició" valor={`${formatNumber(resum.costAdquisicio, 2)} €`} />
-            <TargetaCost etiqueta="Cost sanitari" valor={`${formatNumber(resum.costSanitari, 2)} €`} />
+            <TargetaCost
+              etiqueta="Cost d'adquisició"
+              valor={`${formatNumber(resum.costAdquisicio, 2)} €`}
+              color={COLOR_ADQUISICIO}
+            />
+            <TargetaCost
+              etiqueta="Cost sanitari"
+              valor={`${formatNumber(resum.costSanitari, 2)} €`}
+              color={COLOR_SANITARI}
+            />
             <TargetaCost
               etiqueta="Cost alimentació"
               valor={`${formatNumber(resum.costAlimentacio, 2)} €`}
               nota={resum.alimentacioEstimada ? 'Estimat — repartit proporcionalment segons dies al cobert' : undefined}
+              color={COLOR_ALIMENTACIO}
             />
             <TargetaCost etiqueta="Cost total" valor={`${formatNumber(resum.costTotal, 2)} €`} />
+          </div>
+
+          <div className="bg-white rounded-lg border border-gray-200 p-4">
+            <BarraApiladaCost
+              etiquetaGrup={etiquetaElement || ETIQUETES_DIMENSIO[dimensio]}
+              costAdquisicio={resum.costAdquisicio}
+              costSanitari={resum.costSanitari}
+              costAlimentacio={resum.costAlimentacio}
+            />
           </div>
         </div>
       )}
@@ -293,6 +334,23 @@ function ComparativaLots() {
       </div>
 
       {isFetching && <p className="text-sm text-gray-500">Calculant...</p>}
+
+      {!isFetching && comparativa.length > 0 && (
+        <div className="bg-white rounded-lg border border-gray-200 p-4 overflow-x-auto">
+          <GraficComparativaCost
+            items={comparativa.map(
+              (c): ItemComparativaCost => ({
+                clau: c.lotId,
+                etiqueta: c.nomLot,
+                costAdquisicio: c.costAdquisicio,
+                costSanitari: c.costSanitari,
+                costAlimentacio: c.costAlimentacio,
+                costTotal: c.costTotal,
+              })
+            )}
+          />
+        </div>
+      )}
 
       {!isFetching && comparativa.length > 0 && (
         <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
@@ -402,6 +460,25 @@ function ComparativaAnys() {
       </div>
 
       {isFetching && <p className="text-sm text-gray-500">Calculant...</p>}
+
+      {!isFetching && comparativa.length > 0 && (
+        <div className="bg-white rounded-lg border border-gray-200 p-4 overflow-x-auto">
+          <GraficComparativaCost
+            items={[...comparativa]
+              .sort((a, b) => a.any - b.any)
+              .map(
+                (c): ItemComparativaCost => ({
+                  clau: c.any,
+                  etiqueta: String(c.any),
+                  costAdquisicio: c.costAdquisicio,
+                  costSanitari: c.costSanitari,
+                  costAlimentacio: c.costAlimentacio,
+                  costTotal: c.costTotal,
+                })
+              )}
+          />
+        </div>
+      )}
 
       {!isFetching && comparativa.length > 0 && (
         <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">

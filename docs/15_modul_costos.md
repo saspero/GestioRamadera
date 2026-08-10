@@ -14,6 +14,7 @@
 | Comparativa entre lots (secció 3) | ✅ Implementat (agost 2026) | Inclou cost per animal per comparar lots de mides diferents |
 | Comparativa entre anys (secció 3) | ✅ Implementat (agost 2026) | Per a una dimensió i un element concrets |
 | Cost d'adquisició | ✅ Implementat (agost 2026) | A partir del preu de compra opcional introduït a l'alta massiva (`docs/08_modul_llistat_actius.md`, secció 4.3b) |
+| Visualització amb gràfics (secció 3.4) | ✅ Implementat (agost 2026) | Barra apilada al Resum; columnes apilades a la Comparativa — veure secció 3.4 |
 
 ---
 
@@ -69,6 +70,18 @@ Selecció de com a mínim dos lots i un rang de dates. Taula amb cost d'adquisic
 ### 3.3. Comparativa — Entre anys
 
 Selecció d'una dimensió + element (com al Resum) i com a mínim dos anys. Taula amb el mateix desglossament any a any (cada any es defineix com 1 de gener – 31 de desembre).
+
+### 3.4. Visualització amb gràfics [NOU — agost 2026]
+
+Redisseny confirmat amb l'usuari ("visualització més àgil i visual"), construït a mà amb divs/CSS (sense llibreria de gràfics de tercers, mateix criteri que `src/components/ui/` — evitar dependències noves quan es pot resoldre amb primitives pròpies) seguint el mètode de la skill de dataviz del projecte:
+
+- **Resum:** sota les targetes de xifres, una **barra apilada horitzontal** única mostra el desglossament part-a-tot (Adquisició/Sanitari/Alimentació) del cost total de l'element seleccionat. Sense escala pròpia — representa sempre el 100% del cost.
+- **Comparativa (Entre lots / Entre anys):** sobre la taula existent (que es manté sense canvis, com a vista de xifres exactes), un **gràfic de columnes apilades** — una columna per lot/any, cadascuna desglossada per categoria, amb eix Y de marques "netes" i el total etiquetat al capdamunt de cada columna.
+- **Colors:** els tres primers slots de la paleta categòrica de referència de la skill (blau `#2a78d6` Adquisició, taronja `#eb6834` Sanitari, aiguamarina `#1baf7a` Alimentació) — validats amb `validate_palette.js` contra la superfície blanca real de l'app. Es descarten deliberadament el verd i el vermell perquè ja tenen significat reservat a la resta de l'app (`primary` = verd, accions destructives = vermell).
+- **Interacció:** tooltip en passar el ratolí o amb focus de teclat sobre cada segment (categoria + import); la llegenda és sempre present (3 categories).
+- **Accessibilitat:** cap gràfic substitueix la informació en text — les targetes de xifres (Resum) i la taula (Comparativa) es mantenen intactes com la seva "vista de taula".
+
+**Fitxers:** `src/lib/costos/colors.ts`, `src/lib/costos/escala.ts`, `src/components/costos/BarraApiladaCost.tsx`, `src/components/costos/GraficComparativaCost.tsx`, `src/components/costos/LlegendaCost.tsx`, `src/components/costos/CostTooltip.tsx`.
 
 ---
 
