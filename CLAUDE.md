@@ -6,12 +6,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Gestió Ramadera Bovina** — multitenant SaaS (PWA) for managing cattle farms (intensive/feedlot, dairy, extensive/grazing). All code, comments, commit messages, UI copy, and documentation are in **Catalan** — keep new work consistent with that.
 
-Full architectural background lives in `docs/*.md` (numbered 01–14, Catalan). Read the relevant one before working in a module:
+Full architectural background lives in `docs/*.md` (numbered 01–16, Catalan). Read the relevant one before working in a module:
 - `01_arquitectura_general.md` — stack, system overview, PWA/IoT vision
 - `02_model_de_dades.md`, `03_multitenancy.md` — schema-per-tenant strategy, tenant lifecycle, RLS
 - `04_seguretat_i_rols.md` — role/permission matrix per endpoint
 - `11_arquitectura_nextjs.md` — Next.js folder structure, auth flow, security headers (most directly useful for coding tasks)
-- `06`–`10`, `12`–`15` — one doc per functional module (sanitari, arxiu, animals, logística, vedells, dashboard, granja-corts, lots, costos)
+- `06`–`10`, `12`–`16` — one doc per functional module (sanitari, arxiu, animals, logística, vedells, dashboard, granja-corts, lots, costos, moviment-animals)
 
 `database/` holds raw SQL: `01_schema_public.sql` and `03_rls_public.sql` run once globally, `02_schema_tenant_template.sql` runs once per new tenant, everything else numbered 06+ is an incremental migration (some have `_v2`/`_v3` superseding revisions — check for the highest suffix before assuming a migration file is current).
 

@@ -107,6 +107,29 @@ export const bulkImportSchema = z.object({
   assignacio: assignacioBaseSchema,
 })
 
+/**
+ * Moviment d'un sol animal entre corts/naus (pantalla "Moviment
+ * Animals", agost 2026) — mai canvia de lot, a diferència de
+ * `moureAnimalsSchema` (src/lib/validators/lots.ts). `cortDestiId`/
+ * `zonaDestiId` són excloents, mateix criteri que la resta de l'app.
+ */
+export const moureCortAnimalSchema = z
+  .object({
+    animalId: z.number().int().positive(),
+    cortDestiId: z.number().int().positive().optional(),
+    zonaDestiId: z.number().int().positive().optional(),
+  })
+  .refine(
+    (data) => data.cortDestiId !== undefined || data.zonaDestiId !== undefined,
+    { message: 'Cal indicar una cort o una nau de destí' }
+  )
+  .refine(
+    (data) => !(data.cortDestiId !== undefined && data.zonaDestiId !== undefined),
+    { message: 'Selecciona una cort o una nau, no els dos alhora', path: ['zonaDestiId'] }
+  )
+
+export type MoureCortAnimalInput = z.infer<typeof moureCortAnimalSchema>
+
 export type CrearAnimalInput = z.infer<typeof crearAnimalSchema>
 export type ActualitzarPesInput = z.infer<typeof actualitzarPesSchema>
 export type FilaAltaMassiva = z.infer<typeof filaAltaMassivaSchema>

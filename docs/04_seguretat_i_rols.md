@@ -43,6 +43,7 @@
 | **Lots — Consulta i detall d'animals** | ✅ | ✅ | 📖 |
 | **Lots — Crear lots** | ✅ | ✅ | ❌ |
 | **Lots — Moure animals entre lots** | ✅ | ✅ | ❌ |
+| **Moviment Animals — Moure entre corts/naus (mai de lot)** | ✅ | ✅ | ✅ |
 | **Mòdul Sanitari — Consulta (inventari i tractaments)** | ✅ | ✅ | 📖 |
 | **Mòdul Sanitari — Gestió (alta medicament, aplicar tractament)** | ✅ | ✅ | ❌ |
 | **Mòdul Sanitari — Càrrega CSV fàrmacs** | ✅ | ✅ | ❌ |

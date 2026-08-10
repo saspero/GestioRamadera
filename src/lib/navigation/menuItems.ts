@@ -8,6 +8,7 @@ import {
   Settings,
   Warehouse,
   Coins,
+  ArrowRightLeft,
   type LucideIcon,
 } from 'lucide-react'
 import { cowHead } from '@lucide/lab'
@@ -54,6 +55,12 @@ export type MenuItem = {
  * infraestructura física vs. agrupació d'animals). Visibles pels 3
  * rols (Treballador només amb permisos de lectura — la comprovació
  * de qui pot crear/editar es fa a cada endpoint, no aquí).
+ * @remarks "Moviment Animals" (agost 2026, docs/16_modul_moviment_animals.md)
+ * és, a diferència de "Lots — Moure animals entre lots" (Admin/
+ * Veterinari únicament), obert també a Treballador — decisió
+ * confirmada amb l'usuari: és una pantalla d'ús ràpid a peu de
+ * granja que MAI canvia de lot, només de cort/nau, així que se li
+ * pot obrir sense donar-li accés a la resta del mòdul Lots.
  */
 export const MENU_ITEMS: MenuItem[] = [
   {
@@ -78,6 +85,12 @@ export const MENU_ITEMS: MenuItem[] = [
     label: 'Lots',
     href: '/lots',
     icon: Layers,
+    rolsPermesos: ['Admin', 'Veterinari', 'Treballador'],
+  },
+  {
+    label: 'Moviment Animals',
+    href: '/moviment-animals',
+    icon: ArrowRightLeft,
     rolsPermesos: ['Admin', 'Veterinari', 'Treballador'],
   },
   {

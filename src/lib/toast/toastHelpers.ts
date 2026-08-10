@@ -25,3 +25,14 @@ export function toastError(error: unknown, missatgePerDefecte = 'Hi ha hagut un 
   const missatge = error instanceof Error ? error.message : missatgePerDefecte
   toast.error(missatge)
 }
+
+/**
+ * Emet un toast d'avís (ni èxit ni error) — Ex: "aquest animal ja és
+ * en aquesta cort", una situació que cal que l'usuari noti però que
+ * no és un error de sistema.
+ *
+ * @param missatge - Text a mostrar
+ */
+export function toastAvis(missatge: string): void {
+  toast.warning(missatge)
+}
