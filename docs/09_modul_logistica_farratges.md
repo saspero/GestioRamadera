@@ -22,7 +22,10 @@
 | Vinculació de sitja/magatzem a una nau/pastura (secció 4d) | ✅ Implementat (juliol 2026) | El Destí es precompleta i bloqueja automàticament en registrar un consum |
 | Entrada d'estoc repartida entre diversos silos (secció 4e) | ✅ Implementat (juliol 2026) | Repartiment manual (l'usuari indica la quantitat exacta per a cada destinatari) |
 | Preu de compra i cost per consum (secció 4e) | ✅ Implementat (agost 2026) | Preu opcional per fila d'entrada — veure `docs/15_modul_costos.md` |
-| Historial de consums (secció 5b) | ✅ Implementat (agost 2026) | Pestanya nova: data, origen, tipus de producte i destí de cada consum (pinso i farratge/palla) |
+| Historial de consums (secció 5b) | ✅ Implementat (agost 2026) | Pestanya nova, la última de la barra: data, origen, tipus de producte i destí de cada consum (pinso i farratge/palla) |
+| Edició del preu mitjà a posteriori (secció 4b.4) | ✅ Implementat (agost 2026) | Si una sitja/magatzem es va donar d'alta o es va omplir sense preu, ara es pot informar/corregir directament a la fitxa |
+| Eliminació de sitges, magatzems i catàlegs (secció 4b.5) | ✅ Implementat (agost 2026) | Bloquejada per la BD (409) si hi ha consums o assignacions que en depenen |
+| Botó "Deshabilitar" en vermell + fila marcada (secció 4.2) | ✅ Implementat (agost 2026) | Millora visual a Control d'Estoc — abans tots dos estats es veien igual |
 
 ### 0.1. Decisions ampliades sobre el disseny original
 
@@ -151,6 +154,8 @@ A la llista de magatzems, cada element disposa d'un **interruptor visual** per c
 | Historial de moviments | Les dades passades **no s'esborren** mai. Traçabilitat garantida |
 | Informes de costos anuals | El magatzem segueix apareixent als informes historics |
 
+**Estil visual (agost 2026):** el botó de l'interruptor és vermell quan l'acció és "Deshabilitar" (element actualment `Actiu`) i verd quan és "Activar" (element actualment `Deshabilitat`) — abans tenien el mateix color gris i no es distingien d'un cop d'ull. Quan un element queda `Deshabilitat`, tota la seva fila a la taula de Control d'Estoc es marca amb un fons gris diferenciat.
+
 ### 4.3. Casos d'Ús del Mode Deshabilitat
 
 - Magatzem buit temporalment (neteja, desinfecció).
@@ -179,6 +184,16 @@ Un magatzem de farratge només es pot crear dins d'una zona de tipus `COBERT_EMM
 
 Admin i Treballador (els mateixos que ja tenen accés al mòdul Logística).
 
+### 4b.4. Edició del preu mitjà a posteriori [NOU — agost 2026]
+
+El preu mitjà (`preu_mitja_kg` d'una sitja, `preu_mitja_tona` d'un magatzem) normalment es calcula automàticament a partir del preu pagat a cada Entrada d'Estoc (secció 4e.6). Si l'estoc es va donar d'alta sense preu (alta inicial directa des d'aquesta pantalla, o una entrada on el preu es va deixar en blanc), el formulari d'edició de la sitja/magatzem inclou ara un camp **"Preu mitjà"** editable directament — només visible en mode edició, no en la creació. Deixar-lo buit manté el valor existent (no el reinicia a 0).
+
+**Efecte:** els consums registrats *després* d'aquest canvi ja calcularan el seu cost correctament. Els consums anteriors mantenen el `cost_total` que es va desar en el seu moment (snapshot, docs/15_modul_costos.md) — no es recalculen retroactivament.
+
+### 4b.5. Eliminació [NOU — agost 2026]
+
+Sitges i magatzems es poden eliminar des de la mateixa taula. Si hi ha consums registrats que en depenen (`consums_pinso_nau`/`moviments_farratge`), la BD ho rebutja per FK (`ON DELETE RESTRICT`) i l'endpoint ho tradueix a un missatge clar en lloc d'un error genèric.
+
 ---
 
 ## 4c. Catàleg de Tipus de Pinso [NOU — juliol 2026]
@@ -206,6 +221,10 @@ Cada sitja pot (opcionalment) tenir assignat un tipus de pinso del catàleg. Aqu
 ### 4c.5. Rols amb accés
 
 Admin i Treballador.
+
+### 4c.6. Eliminació [NOU — agost 2026]
+
+Un tipus de pinso es pot eliminar del catàleg (esborra també els seus components, en cascada). Si alguna sitja el té assignat, la BD ho rebutja per FK i es mostra un missatge clar en lloc d'un error genèric — mateix criteri que a 4b.5. La mateixa regla aplica als catàlegs de Tipus de Magatzem i Tipus de Llet (secció 4b.1 i 4d).
 
 ---
 
@@ -336,10 +355,14 @@ Pestanya "Historial" dins de Magatzems que combina `consums_pinso_nau` i `movime
 | `/api/logistica/consum` | POST | Admin, Treballador | Registra un consum (dual-write segons origen) |
 | `/api/logistica/estoc/[tipus]/[id]` | PATCH | Admin | Canvia l'estat Actiu/Deshabilitat |
 | `/api/logistica/sitges` | GET, POST | Admin, Treballador | Llistat i creació de sitges |
-| `/api/logistica/sitges/[id]` | PATCH | Admin, Treballador | Edició d'una sitja |
+| `/api/logistica/sitges/[id]` | PATCH, DELETE | Admin, Treballador | Edició (inclou `preuMitjaKg`, agost 2026) i eliminació (409 si té consums) d'una sitja |
 | `/api/logistica/magatzems` | GET, POST | Admin, Treballador | Llistat i creació de magatzems de farratge |
-| `/api/logistica/magatzems/[id]` | PATCH | Admin, Treballador | Edició d'un magatzem |
+| `/api/logistica/magatzems/[id]` | PATCH, DELETE | Admin, Treballador | Edició (inclou `preuMitjaTona`, agost 2026) i eliminació (409 si té consums) d'un magatzem |
 | `/api/logistica/tipus-pinso` | GET, POST | Admin, Treballador | Llistat i creació de tipus de pinso |
-| `/api/logistica/tipus-pinso/[id]` | PATCH | Admin, Treballador | Edició d'un tipus de pinso |
+| `/api/logistica/tipus-pinso/[id]` | PATCH, DELETE | Admin, Treballador | Edició i eliminació (409 si alguna sitja el fa servir) d'un tipus de pinso |
+| `/api/logistica/tipus-magatzem` | GET, POST | Admin, Treballador | Llistat i creació de tipus de magatzem |
+| `/api/logistica/tipus-magatzem/[id]` | PATCH, DELETE | Admin, Treballador | Edició i eliminació (409 si algun magatzem el fa servir) d'un tipus de magatzem |
+| `/api/logistica/tipus-llet` | GET, POST | Admin, Treballador | Llistat i creació de tipus de llet |
+| `/api/logistica/tipus-llet/[id]` | PATCH, DELETE | Admin, Treballador | Edició i eliminació d'un tipus de llet |
 | `/api/logistica/entrada-estoc` | POST | Admin, Treballador | Registra una entrada d'estoc repartida manualment entre sitges o magatzems |
 | `/api/logistica/historial` | GET | Admin, Treballador | `?dataInici=&dataFi=` — historial combinat de consums (pinso + farratge/palla) |

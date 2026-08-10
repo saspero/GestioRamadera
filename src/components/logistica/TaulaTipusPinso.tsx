@@ -1,13 +1,15 @@
 'use client'
 
-import { Pencil } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
 import type { TipusPinso } from '@/types/logistica'
 
 type TaulaTipusPinsoProps = {
   tipusPinso: TipusPinso[]
   carregant: boolean
+  potGestionar: boolean
   onEditar: (tipus: TipusPinso) => void
+  onEliminar: (tipus: TipusPinso) => void
 }
 
 /**
@@ -16,10 +18,12 @@ type TaulaTipusPinsoProps = {
  *
  * @param props.tipusPinso - Tipus de pinso a mostrar, amb components
  * @param props.carregant - Indica si s'està carregant
+ * @param props.potGestionar - Si true, mostra els botons d'editar/eliminar
  * @param props.onEditar - Callback per obrir el modal d'edició
+ * @param props.onEliminar - Callback per eliminar un tipus del catàleg
  * @returns Taula amb codi, nom i resum de components
  */
-export function TaulaTipusPinso({ tipusPinso, carregant, onEditar }: TaulaTipusPinsoProps) {
+export function TaulaTipusPinso({ tipusPinso, carregant, potGestionar, onEditar, onEliminar }: TaulaTipusPinsoProps) {
   return (
     <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
       <table className="w-full text-sm">
@@ -28,14 +32,14 @@ export function TaulaTipusPinso({ tipusPinso, carregant, onEditar }: TaulaTipusP
             <th className="px-4 py-2 font-medium">Codi</th>
             <th className="px-4 py-2 font-medium">Nom</th>
             <th className="px-4 py-2 font-medium">Composició</th>
-            <th className="px-4 py-2 font-medium"></th>
+            {potGestionar && <th className="px-4 py-2 font-medium"></th>}
           </tr>
         </thead>
         <tbody>
           {carregant ? (
-            <tr><td colSpan={4} className="px-4 py-6 text-center text-gray-500">Carregant...</td></tr>
+            <tr><td colSpan={potGestionar ? 4 : 3} className="px-4 py-6 text-center text-gray-500">Carregant...</td></tr>
           ) : tipusPinso.length === 0 ? (
-            <tr><td colSpan={4} className="px-4 py-6 text-center text-gray-500">Cap tipus de pinso al catàleg.</td></tr>
+            <tr><td colSpan={potGestionar ? 4 : 3} className="px-4 py-6 text-center text-gray-500">Cap tipus de pinso al catàleg.</td></tr>
           ) : (
             tipusPinso.map((t) => (
               <tr key={t.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
@@ -46,15 +50,26 @@ export function TaulaTipusPinso({ tipusPinso, carregant, onEditar }: TaulaTipusP
                     .map((c) => `${c.nomComponent} (${formatNumber(c.percentatge)}%)`)
                     .join(', ')}
                 </td>
-                <td className="px-4 py-2.5">
-                  <button
-                    onClick={() => onEditar(t)}
-                    className="p-1.5 rounded-lg hover:bg-gray-100"
-                    aria-label={`Editar ${t.nom}`}
-                  >
-                    <Pencil size={14} />
-                  </button>
-                </td>
+                {potGestionar && (
+                  <td className="px-4 py-2.5">
+                    <div className="flex gap-1">
+                      <button
+                        onClick={() => onEditar(t)}
+                        className="p-1.5 rounded-lg hover:bg-gray-100"
+                        aria-label={`Editar ${t.nom}`}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        onClick={() => onEliminar(t)}
+                        className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100"
+                        aria-label={`Eliminar ${t.nom}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </td>
+                )}
               </tr>
             ))
           )}

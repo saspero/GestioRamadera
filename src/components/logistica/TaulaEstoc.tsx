@@ -80,7 +80,12 @@ export function TaulaEstoc({ estoc, carregant, potGestionar, onCanviarEstat }: T
                   ? Math.min(100, Math.round((item.estocActual / item.capacitat) * 100))
                   : null
               return (
-                <tr key={`${item.tipus}-${item.id}`} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
+                <tr
+                  key={`${item.tipus}-${item.id}`}
+                  className={`border-b border-gray-50 last:border-0 ${
+                    item.estat === 'Deshabilitat' ? 'bg-gray-100' : 'hover:bg-gray-50'
+                  }`}
+                >
                   <td className="px-4 py-2.5 font-medium text-gray-900">{item.nom}</td>
                   <td className="px-4 py-2.5 text-gray-700">{item.tipusProducte ?? '—'}</td>
                   <td className="px-4 py-2.5 text-gray-700">
@@ -120,7 +125,11 @@ export function TaulaEstoc({ estoc, carregant, potGestionar, onCanviarEstat }: T
                     <td className="px-4 py-2.5">
                       <button
                         onClick={() => onCanviarEstat(item)}
-                        className="text-xs px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg"
+                        className={`text-xs px-2.5 py-1.5 font-medium rounded-lg ${
+                          item.estat === 'Actiu'
+                            ? 'bg-red-100 hover:bg-red-200 text-red-700'
+                            : 'bg-green-100 hover:bg-green-200 text-green-700'
+                        }`}
                       >
                         {item.estat === 'Actiu' ? 'Deshabilitar' : 'Activar'}
                       </button>

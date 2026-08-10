@@ -81,6 +81,99 @@ export default function MagatzemsPage() {
     onError: (err) => toastError(err, 'Error en canviar l\'estat'),
   })
 
+  const mutacioEliminarSitja = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`/api/logistica/sitges/${id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const json = await res.json()
+        throw new Error(json.error ?? 'Error en eliminar la sitja')
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.sitges })
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.estoc })
+      toastExit('Sitja eliminada')
+    },
+    onError: (err) => toastError(err, 'Error en eliminar la sitja'),
+  })
+
+  const mutacioEliminarMagatzem = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`/api/logistica/magatzems/${id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const json = await res.json()
+        throw new Error(json.error ?? 'Error en eliminar el magatzem')
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.magatzems })
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.estoc })
+      toastExit('Magatzem eliminat')
+    },
+    onError: (err) => toastError(err, 'Error en eliminar el magatzem'),
+  })
+
+  const mutacioEliminarTipusPinso = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`/api/logistica/tipus-pinso/${id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const json = await res.json()
+        throw new Error(json.error ?? 'Error en eliminar el tipus de pinso')
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.tipusPinso })
+      toastExit('Tipus de pinso eliminat del catàleg')
+    },
+    onError: (err) => toastError(err, 'Error en eliminar el tipus de pinso'),
+  })
+
+  const mutacioEliminarTipusMagatzem = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`/api/logistica/tipus-magatzem/${id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const json = await res.json()
+        throw new Error(json.error ?? 'Error en eliminar el tipus de magatzem')
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.tipusMagatzem })
+      toastExit('Tipus de magatzem eliminat del catàleg')
+    },
+    onError: (err) => toastError(err, 'Error en eliminar el tipus de magatzem'),
+  })
+
+  const mutacioEliminarTipusLlet = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`/api/logistica/tipus-llet/${id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const json = await res.json()
+        throw new Error(json.error ?? 'Error en eliminar el tipus de llet')
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.tipusLlet })
+      toastExit('Tipus de llet eliminat del catàleg')
+    },
+    onError: (err) => toastError(err, 'Error en eliminar el tipus de llet'),
+  })
+
+  function handleEliminarSitja(s: Sitja) {
+    if (confirm(`Segur que vols eliminar la sitja "${s.nom}"?`)) mutacioEliminarSitja.mutate(s.id)
+  }
+  function handleEliminarMagatzem(m: MagatzemFarratge) {
+    if (confirm(`Segur que vols eliminar el magatzem "${m.nom}"?`)) mutacioEliminarMagatzem.mutate(m.id)
+  }
+  function handleEliminarTipusPinso(t: TipusPinso) {
+    if (confirm(`Segur que vols eliminar "${t.nom}" del catàleg de tipus de pinso?`)) mutacioEliminarTipusPinso.mutate(t.id)
+  }
+  function handleEliminarTipusMagatzem(t: TipusMagatzem) {
+    if (confirm(`Segur que vols eliminar "${t.nom}" del catàleg de tipus de magatzem?`)) mutacioEliminarTipusMagatzem.mutate(t.id)
+  }
+  function handleEliminarTipusLlet(t: TipusLlet) {
+    if (confirm(`Segur que vols eliminar "${t.nom}" del catàleg de tipus de llet?`)) mutacioEliminarTipusLlet.mutate(t.id)
+  }
+
   const [modalConsumObert, setModalConsumObert] = useState(false)
   const [modalEntradaObert, setModalEntradaObert] = useState(false)
   const [modalSitja, setModalSitja] = useState<{ existent?: Sitja } | null>(null)
@@ -212,12 +305,6 @@ export default function MagatzemsPage() {
           Control d&apos;Estoc
         </button>
         <button
-          onClick={() => setVista('historial')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${vista === 'historial' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-        >
-          Historial
-        </button>
-        <button
           onClick={() => setVista('magatzems')}
           className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${vista === 'magatzems' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
         >
@@ -241,6 +328,12 @@ export default function MagatzemsPage() {
         >
           Tipus de Llet
         </button>
+        <button
+          onClick={() => setVista('historial')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${vista === 'historial' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+        >
+          Historial
+        </button>
       </div>
 
       {vista === 'estoc' && (
@@ -261,6 +354,8 @@ export default function MagatzemsPage() {
           potGestionar={potGestionar}
           onEditarSitja={(s) => setModalSitja({ existent: s })}
           onEditarMagatzem={(m) => setModalMagatzem({ existent: m })}
+          onEliminarSitja={handleEliminarSitja}
+          onEliminarMagatzem={handleEliminarMagatzem}
         />
       )}
 
@@ -268,7 +363,9 @@ export default function MagatzemsPage() {
         <TaulaTipusPinso
           tipusPinso={tipusPinso}
           carregant={carregantTipusPinso}
+          potGestionar={potGestionar}
           onEditar={(t) => setModalTipusPinso({ existent: t })}
+          onEliminar={handleEliminarTipusPinso}
         />
       )}
 
@@ -278,6 +375,7 @@ export default function MagatzemsPage() {
           carregant={carregantTipusMagatzem}
           potGestionar={potGestionar}
           onEditar={(t) => setModalTipusMagatzem({ existent: t })}
+          onEliminar={handleEliminarTipusMagatzem}
         />
       )}
 
@@ -287,6 +385,7 @@ export default function MagatzemsPage() {
           carregant={carregantTipusLlet}
           potGestionar={potGestionar}
           onEditar={(t) => setModalTipusLlet({ existent: t })}
+          onEliminar={handleEliminarTipusLlet}
         />
       )}
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { Pencil } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import type { TipusLlet } from '@/types/logistica'
 
 type TaulaTipusLletProps = {
@@ -8,6 +8,7 @@ type TaulaTipusLletProps = {
   carregant: boolean
   potGestionar: boolean
   onEditar: (tipus: TipusLlet) => void
+  onEliminar: (tipus: TipusLlet) => void
 }
 
 /**
@@ -15,11 +16,12 @@ type TaulaTipusLletProps = {
  *
  * @param props.tipusLlet - Tipus de llet a mostrar
  * @param props.carregant - Indica si s'està carregant
- * @param props.potGestionar - Si true, mostra el botó d'editar
+ * @param props.potGestionar - Si true, mostra els botons d'editar/eliminar
  * @param props.onEditar - Callback per obrir el modal d'edició
+ * @param props.onEliminar - Callback per eliminar un tipus del catàleg
  * @returns Taula amb codi, nom i resum de components
  */
-export function TaulaTipusLlet({ tipusLlet, carregant, potGestionar, onEditar }: TaulaTipusLletProps) {
+export function TaulaTipusLlet({ tipusLlet, carregant, potGestionar, onEditar, onEliminar }: TaulaTipusLletProps) {
   return (
     <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
       <table className="w-full text-sm">
@@ -48,13 +50,22 @@ export function TaulaTipusLlet({ tipusLlet, carregant, potGestionar, onEditar }:
                 </td>
                 {potGestionar && (
                   <td className="px-4 py-2.5">
-                    <button
-                      onClick={() => onEditar(t)}
-                      className="p-1.5 rounded-lg hover:bg-gray-100"
-                      aria-label={`Editar ${t.nom}`}
-                    >
-                      <Pencil size={14} />
-                    </button>
+                    <div className="flex gap-1">
+                      <button
+                        onClick={() => onEditar(t)}
+                        className="p-1.5 rounded-lg hover:bg-gray-100"
+                        aria-label={`Editar ${t.nom}`}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        onClick={() => onEliminar(t)}
+                        className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100"
+                        aria-label={`Eliminar ${t.nom}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </td>
                 )}
               </tr>

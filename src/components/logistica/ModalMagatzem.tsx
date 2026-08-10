@@ -79,6 +79,9 @@ export function ModalMagatzem({ magatzemExistent, ubicacions, onTancar, onSalvat
   const [zonaVinculadaId, setZonaVinculadaId] = useState<number | ''>(
     magatzemExistent?.zonaVinculadaId ?? ''
   )
+  const [preuMitjaTona, setPreuMitjaTona] = useState(
+    magatzemExistent ? String(magatzemExistent.preuMitjaTona) : ''
+  )
 
   const potConfirmar =
     nom.trim() !== '' &&
@@ -100,7 +103,9 @@ export function ModalMagatzem({ magatzemExistent, ubicacions, onTancar, onSalvat
       const url = magatzemExistent
         ? `/api/logistica/magatzems/${magatzemExistent.id}`
         : '/api/logistica/magatzems'
-      const body = magatzemExistent ? bodyComu : { ...bodyComu, ubicacioId: Number(ubicacioId) }
+      const body = magatzemExistent
+        ? { ...bodyComu, preuMitjaTona: preuMitjaTona.trim() ? Number(preuMitjaTona) : undefined }
+        : { ...bodyComu, ubicacioId: Number(ubicacioId) }
       const res = await fetch(url, {
         method: magatzemExistent ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -242,6 +247,24 @@ export function ModalMagatzem({ magatzemExistent, ubicacions, onTancar, onSalvat
             />
           </div>
         </div>
+
+        {magatzemExistent && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Preu mitjà (€/tona)
+              <span className="font-normal text-gray-400"> (per informar-lo si no es va indicar en cap entrada d&apos;estoc)</span>
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={preuMitjaTona}
+              onChange={(e) => setPreuMitjaTona(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+              disabled={mutacio.isPending}
+            />
+          </div>
+        )}
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">

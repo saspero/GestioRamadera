@@ -434,6 +434,19 @@ export async function actualitzarTipusPinso(
 }
 
 /**
+ * Elimina un tipus de pinso del catàleg (i els seus components, en
+ * cascada).
+ * @remarks Si alguna sitja té aquest tipus assignat, la BD ho
+ * rebutja per FK (ON DELETE RESTRICT a `sitges.tipus_pinso_id`) —
+ * es tradueix a un 409 amb missatge clar a l'endpoint.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function eliminarTipusPinso(ctx: TenantContext, id: number): Promise<void> {
+  await queryTenant(ctx, `DELETE FROM tipus_pinso_cataleg WHERE id = $1`, [id])
+}
+
+/**
  * Retorna el catàleg tancat de Tipus de Magatzem (Palla, Alfals,
  * Llet en pols...).
  *
@@ -474,6 +487,19 @@ export async function actualitzarTipusMagatzem(
   nom: string
 ): Promise<void> {
   await queryTenant(ctx, `UPDATE tipus_magatzem_cataleg SET nom = $1 WHERE id = $2`, [nom, id])
+}
+
+/**
+ * Elimina un tipus de magatzem del catàleg.
+ * @remarks `tipus_magatzem_id` és NOT NULL a `magatzems_farratge` —
+ * si algun magatzem té aquest tipus assignat, la BD ho rebutja per
+ * FK (ON DELETE RESTRICT) — es tradueix a un 409 amb missatge clar
+ * a l'endpoint.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function eliminarTipusMagatzem(ctx: TenantContext, id: number): Promise<void> {
+  await queryTenant(ctx, `DELETE FROM tipus_magatzem_cataleg WHERE id = $1`, [id])
 }
 
 /**
@@ -574,6 +600,18 @@ export async function actualitzarTipusLlet(
 }
 
 /**
+ * Elimina un tipus de llet del catàleg (i els seus components, en
+ * cascada).
+ * @remarks No té cap FK entrant des de cap magatzem (docs/09, secció
+ * 4b) — sempre es pot eliminar sense restricció.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function eliminarTipusLlet(ctx: TenantContext, id: number): Promise<void> {
+  await queryTenant(ctx, `DELETE FROM tipus_llet_cataleg WHERE id = $1`, [id])
+}
+
+/**
  * Retorna totes les sitges amb el nom de la seva ubicació i del
  * tipus de pinso que emmagatzemen.
  * @remarks Sense canvis respecte a la versió anterior.
@@ -659,7 +697,9 @@ export async function crearSitja(
 
 /**
  * Actualitza una sitja existent (la ubicació no es pot canviar).
- * @remarks Sense canvis respecte a la versió anterior.
+ * @remarks `preuMitjaKg` (agost 2026) és opcional — si no s'informa
+ * es manté el valor existent (`COALESCE`), per permetre informar-lo
+ * a posteriori sense obligar a repetir-lo a cada edició.
  */
 export async function actualitzarSitja(
   ctx: TenantContext,
@@ -671,14 +711,15 @@ export async function actualitzarSitja(
     estocActualKg: number
     estocMinimKg?: number
     zonaVinculadaId?: number
+    preuMitjaKg?: number
   }
 ): Promise<void> {
   await queryTenant(
     ctx,
     `UPDATE sitges
      SET nom = $1, tipus_pinso_id = $2, capacitat_kg = $3, estoc_actual_kg = $4,
-         estoc_minim_kg = $5, zona_vinculada_id = $6
-     WHERE id = $7`,
+         estoc_minim_kg = $5, zona_vinculada_id = $6, preu_mitja_kg = COALESCE($7, preu_mitja_kg)
+     WHERE id = $8`,
     [
       params.nom,
       params.tipusPinsoId ?? null,
@@ -686,9 +727,22 @@ export async function actualitzarSitja(
       params.estocActualKg,
       params.estocMinimKg ?? null,
       params.zonaVinculadaId ?? null,
+      params.preuMitjaKg ?? null,
       id,
     ]
   )
+}
+
+/**
+ * Elimina una sitja.
+ * @remarks Si hi ha consums registrats que en depenen
+ * (`consums_pinso_nau`), la BD ho rebutja per FK (ON DELETE
+ * RESTRICT) — es tradueix a un 409 amb missatge clar a l'endpoint.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function eliminarSitja(ctx: TenantContext, id: number): Promise<void> {
+  await queryTenant(ctx, `DELETE FROM sitges WHERE id = $1`, [id])
 }
 
 /**
@@ -808,14 +862,16 @@ export async function actualitzarMagatzem(
     estocMinimTones?: number
     pesMitjaBalaKg?: number
     zonaVinculadaId?: number
+    preuMitjaTona?: number
   }
 ): Promise<void> {
   await queryTenant(
     ctx,
     `UPDATE magatzems_farratge
      SET nom = $1, tipus_magatzem_id = $2, capacitat_maxima_tones = $3, estoc_actual_tones = $4,
-         estoc_minim_tones = $5, pes_mitja_bala_kg = $6, zona_vinculada_id = $7
-     WHERE id = $8`,
+         estoc_minim_tones = $5, pes_mitja_bala_kg = $6, zona_vinculada_id = $7,
+         preu_mitja_tona = COALESCE($8, preu_mitja_tona)
+     WHERE id = $9`,
     [
       params.nom,
       params.tipusMagatzemId,
@@ -824,9 +880,22 @@ export async function actualitzarMagatzem(
       params.estocMinimTones ?? null,
       params.pesMitjaBalaKg ?? null,
       params.zonaVinculadaId ?? null,
+      params.preuMitjaTona ?? null,
       id,
     ]
   )
+}
+
+/**
+ * Elimina un magatzem de farratge.
+ * @remarks Si hi ha consums registrats que en depenen
+ * (`moviments_farratge`), la BD ho rebutja per FK (ON DELETE
+ * RESTRICT) — es tradueix a un 409 amb missatge clar a l'endpoint.
+ * @remarks Control d'accés: Admin i Treballador.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function eliminarMagatzem(ctx: TenantContext, id: number): Promise<void> {
+  await queryTenant(ctx, `DELETE FROM magatzems_farratge WHERE id = $1`, [id])
 }
 
 /**

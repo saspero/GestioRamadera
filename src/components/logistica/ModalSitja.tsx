@@ -60,6 +60,9 @@ export function ModalSitja({ sitjaExistent, onTancar, onSalvat }: ModalSitjaProp
   const [estocMinimKg, setEstocMinimKg] = useState(
     sitjaExistent?.estocMinimKg != null ? String(sitjaExistent.estocMinimKg) : ''
   )
+  const [preuMitjaKg, setPreuMitjaKg] = useState(
+    sitjaExistent ? String(sitjaExistent.preuMitjaKg) : ''
+  )
 
   const potConfirmar = nom.trim() !== '' && (sitjaExistent || ubicacioId !== '') && estocActualKg.trim() !== ''
 
@@ -74,7 +77,9 @@ export function ModalSitja({ sitjaExistent, onTancar, onSalvat }: ModalSitjaProp
         zonaVinculadaId: zonaVinculadaId || undefined,
       }
       const url = sitjaExistent ? `/api/logistica/sitges/${sitjaExistent.id}` : '/api/logistica/sitges'
-      const body = sitjaExistent ? bodyComu : { ...bodyComu, ubicacioId: Number(ubicacioId) }
+      const body = sitjaExistent
+        ? { ...bodyComu, preuMitjaKg: preuMitjaKg.trim() ? Number(preuMitjaKg) : undefined }
+        : { ...bodyComu, ubicacioId: Number(ubicacioId) }
       const res = await fetch(url, {
         method: sitjaExistent ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -198,6 +203,24 @@ export function ModalSitja({ sitjaExistent, onTancar, onSalvat }: ModalSitjaProp
             disabled={mutacio.isPending}
           />
         </div>
+
+        {sitjaExistent && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Preu mitjà (€/kg)
+              <span className="font-normal text-gray-400"> (per informar-lo si no es va indicar en cap entrada d&apos;estoc)</span>
+            </label>
+            <input
+              type="number"
+              step="0.0001"
+              min="0"
+              value={preuMitjaKg}
+              onChange={(e) => setPreuMitjaKg(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+              disabled={mutacio.isPending}
+            />
+          </div>
+        )}
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">

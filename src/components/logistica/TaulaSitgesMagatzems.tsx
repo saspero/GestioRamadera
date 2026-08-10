@@ -1,6 +1,6 @@
 'use client'
 
-import { Pencil } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
 import type { Sitja, MagatzemFarratge } from '@/types/logistica'
 
@@ -10,6 +10,8 @@ type TaulaSitgesMagatzemsProps = {
   potGestionar: boolean
   onEditarSitja: (sitja: Sitja) => void
   onEditarMagatzem: (magatzem: MagatzemFarratge) => void
+  onEliminarSitja: (sitja: Sitja) => void
+  onEliminarMagatzem: (magatzem: MagatzemFarratge) => void
 }
 
 /**
@@ -33,6 +35,8 @@ export function TaulaSitgesMagatzems({
   potGestionar,
   onEditarSitja,
   onEditarMagatzem,
+  onEliminarSitja,
+  onEliminarMagatzem,
 }: TaulaSitgesMagatzemsProps) {
   return (
     <div className="space-y-6">
@@ -67,13 +71,22 @@ export function TaulaSitgesMagatzems({
                     </td>
                     {potGestionar && (
                       <td className="px-4 py-2.5">
-                        <button
-                          onClick={() => onEditarSitja(s)}
-                          className="p-1.5 rounded-lg hover:bg-gray-100"
-                          aria-label={`Editar ${s.nom}`}
-                        >
-                          <Pencil size={14} />
-                        </button>
+                        <div className="flex gap-1">
+                          <button
+                            onClick={() => onEditarSitja(s)}
+                            className="p-1.5 rounded-lg hover:bg-gray-100"
+                            aria-label={`Editar ${s.nom}`}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            onClick={() => onEliminarSitja(s)}
+                            className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100"
+                            aria-label={`Eliminar ${s.nom}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -115,13 +128,22 @@ export function TaulaSitgesMagatzems({
                     </td>
                     {potGestionar && (
                       <td className="px-4 py-2.5">
-                        <button
-                          onClick={() => onEditarMagatzem(m)}
-                          className="p-1.5 rounded-lg hover:bg-gray-100"
-                          aria-label={`Editar ${m.nom}`}
-                        >
-                          <Pencil size={14} />
-                        </button>
+                        <div className="flex gap-1">
+                          <button
+                            onClick={() => onEditarMagatzem(m)}
+                            className="p-1.5 rounded-lg hover:bg-gray-100"
+                            aria-label={`Editar ${m.nom}`}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            onClick={() => onEliminarMagatzem(m)}
+                            className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100"
+                            aria-label={`Eliminar ${m.nom}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>

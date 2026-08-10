@@ -60,7 +60,16 @@ export const crearSitjaSchema = z.object({
   zonaVinculadaId: z.number().int().positive().optional(),
 })
 
-export const actualitzarSitjaSchema = crearSitjaSchema.omit({ ubicacioId: true })
+/**
+ * Edició d'una sitja existent.
+ * @remarks `preuMitjaKg` (agost 2026) permet informar/corregir el
+ * preu mitjà a posteriori quan l'estoc es va donar d'alta sense
+ * preu (Ex: alta inicial directa a `ModalSitja`, no via Entrada
+ * d'Estoc) — opcional, si no s'envia es manté el valor existent.
+ */
+export const actualitzarSitjaSchema = crearSitjaSchema.omit({ ubicacioId: true }).extend({
+  preuMitjaKg: z.number().nonnegative({ message: 'El preu no pot ser negatiu' }).optional(),
+})
 
 /**
  * Alta d'un magatzem nou.
@@ -85,7 +94,15 @@ export const crearMagatzemSchema = z.object({
  * @remarks `ubicacioId` NO és editable (mateix criteri que abans
  * amb zonaId) — la granja on viu un magatzem es fixa en crear-lo.
  */
-export const actualitzarMagatzemSchema = crearMagatzemSchema.omit({ ubicacioId: true })
+/**
+ * Edició d'un magatzem existent.
+ * @remarks `preuMitjaTona` (agost 2026) permet informar/corregir el
+ * preu mitjà a posteriori — mateix criteri que `preuMitjaKg` a
+ * `actualitzarSitjaSchema`.
+ */
+export const actualitzarMagatzemSchema = crearMagatzemSchema.omit({ ubicacioId: true }).extend({
+  preuMitjaTona: z.number().nonnegative({ message: 'El preu no pot ser negatiu' }).optional(),
+})
 
 export const registrarEntradaEstocSchema = z.object({
   tipus: z.enum(['sitja', 'magatzem']),
