@@ -73,10 +73,11 @@ Botó d'edició (llapis), visible per a **Admin i Veterinari**, a cada fila de l
 | Nom del lot | ✅ | Precompleta amb el nom actual |
 | Pes mitjà (kg) | ❌ | Si s'informa, es desa com un **nou pesatge** (`registre_pes`, data d'avui) per a cada animal actiu del lot — no sobreescriu l'historial de pesos |
 | Cost per animal (€) | ❌ | Si s'informa, **sobreescriu** `animals.preu_compra` de cada animal actiu del lot |
+| Data d'entrada | ❌ | Si s'informa, **sobreescriu** `distribucio_animals.data_entrada` de la distribució vigent (`data_sortida IS NULL`) de cada animal actiu del lot — mateix camp que s'informa a l'alta massiva (`docs/08_modul_llistat_actius.md`, secció 4.3c). Buit = no la toca |
 
 ### 2b.3. Diferència de criteri entre pes i preu
 
-El pes és un **historial** (cada pesatge és un esdeveniment nou, com el pesatge individual de la fitxa d'un animal) — editar el lot mai esborra pesatges anteriors. El preu de compra és un **valor únic** per animal (no historial) — editar el lot amb un cost per animal sobreescriu qualsevol preu que ja tinguessin, encara que s'hagués fixat individualment a l'alta massiva (`docs/08_modul_llistat_actius.md`, secció 4.3b).
+El pes és un **historial** (cada pesatge és un esdeveniment nou, com el pesatge individual de la fitxa d'un animal) — editar el lot mai esborra pesatges anteriors. El preu de compra i la data d'entrada són **valors únics** per animal (no historial, a diferència del pes) — editar el lot els sobreescriu, encara que s'haguessin fixat individualment a l'alta massiva (`docs/08_modul_llistat_actius.md`, secció 4.3b/4.3c).
 
 ### 2b.4. Abast: només animals actius del lot en el moment de desar
 

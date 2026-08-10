@@ -9,11 +9,17 @@ export const crearLotSchema = z.object({
  * opcionals, aplicats als animals actius del lot.
  * @remarks Mateixos límits que `pesMigKg`/`preuPerAnimal` a
  * `assignacioBaseSchema` (alta massiva) — vegeu src/lib/validators/animals.ts.
+ * @remarks `dataEntrada` (agost 2026): permet corregir la data
+ * d'entrada dels animals actius del lot (`distribucio_animals.data_entrada`
+ * de la seva distribució vigent) — mateix camp que s'informa a l'alta
+ * massiva, editable a posteriori si es va equivocar o es coneix més
+ * endavant.
  */
 export const actualitzarLotSchema = z.object({
   nomLot: z.string().trim().min(1, 'El nom és obligatori').max(100, 'Nom massa llarg'),
   pesMigKg: z.number().positive().max(2000).optional(),
   preuPerAnimal: z.number().nonnegative().optional(),
+  dataEntrada: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format AAAA-MM-DD').optional(),
 })
 
 /**

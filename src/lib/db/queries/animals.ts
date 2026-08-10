@@ -502,6 +502,11 @@ export async function resoldreLotsPerNom(
  * del lot, ja s'ha dividit pel nombre d'animals). `pesMigKg`, si
  * s'informa, es desa com una fila més a `registre_pes` per a cada
  * animal (data = avui) — mateixa taula que el pesatge individual.
+ * @remarks `dataEntrada` (agost 2026, opcional): data d'entrada a la
+ * granja per a tot el bloc (`distribucio_animals.data_entrada`) — si
+ * no s'informa, es manté `CURRENT_DATE` (comportament anterior).
+ * Aplica a totes les files, independentment del lot final de cada
+ * animal (propi o per defecte).
  */
 export async function importarAnimalsMassiu(
   ctx: TenantContext,
@@ -519,6 +524,7 @@ export async function importarAnimalsMassiu(
     zonaId?: number
     pesMigKg?: number
     preuCompraPerAnimal?: number
+    dataEntrada?: string
   }
 ): Promise<{ nombreCreats: number }> {
   let lotPerDefecte = assignacio.lotId
@@ -574,7 +580,7 @@ export async function importarAnimalsMassiu(
      ),
      noves_distribucions AS (
        INSERT INTO distribucio_animals (animal_id, lot_id, cort_id, zona_id, data_entrada)
-       SELECT animal_id, lot_id, $6::integer, $7::integer, CURRENT_DATE
+       SELECT animal_id, lot_id, $6::integer, $7::integer, COALESCE($11::date, CURRENT_DATE)
        FROM animals_amb_lot
        RETURNING animal_id, lot_id
      ),
@@ -596,6 +602,7 @@ export async function importarAnimalsMassiu(
       assignacio.preuCompraPerAnimal ?? null,
       assignacio.pesMigKg ?? null,
       ctx.userId,
+      assignacio.dataEntrada ?? null,
     ]
   )
 

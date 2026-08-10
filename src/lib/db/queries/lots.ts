@@ -119,6 +119,12 @@ export async function crearLot(
  * SOBREESCRIU `animals.preu_compra` de cada animal actiu del lot —
  * a diferència del pes, el preu de compra és un valor únic per
  * animal, no un historial.
+ * @remarks `dataEntrada` (agost 2026), si s'informa, SOBREESCRIU
+ * `distribucio_animals.data_entrada` de la distribució VIGENT
+ * (`data_sortida IS NULL`) de cada animal actiu del lot — mateix
+ * camp que s'informa a l'alta massiva (`importarAnimalsMassiu`),
+ * editable a posteriori. No toca distribucions ja tancades
+ * (historial de moviments de lot/cort).
  * @remarks Escriptura atòmica: una única query amb CTEs encadenats,
  * amb el mateix patró `WHERE $x IS NOT NULL` que `importarAnimalsMassiu`
  * per ometre les parts opcionals sense trencar la resta de la
@@ -129,7 +135,7 @@ export async function crearLot(
 export async function actualitzarLot(
   ctx: TenantContext,
   id: number,
-  params: { nomLot: string; pesMigKg?: number; preuPerAnimal?: number }
+  params: { nomLot: string; pesMigKg?: number; preuPerAnimal?: number; dataEntrada?: string }
 ): Promise<{ nombreAnimalsActualitzats: number }> {
   const rows = await queryTenant<{ animal_id: number }>(
     ctx,
@@ -152,9 +158,22 @@ export async function actualitzarLot(
        SELECT animal_id, CURRENT_DATE, $4::decimal, $5::integer
        FROM lot_animals
        WHERE $4::decimal IS NOT NULL
+     ),
+     actualitza_data_entrada AS (
+       UPDATE distribucio_animals da
+       SET data_entrada = $6::date
+       FROM lot_animals la
+       WHERE da.animal_id = la.animal_id AND da.data_sortida IS NULL AND $6::date IS NOT NULL
      )
      SELECT animal_id FROM lot_animals`,
-    [id, params.nomLot, params.preuPerAnimal ?? null, params.pesMigKg ?? null, ctx.userId]
+    [
+      id,
+      params.nomLot,
+      params.preuPerAnimal ?? null,
+      params.pesMigKg ?? null,
+      ctx.userId,
+      params.dataEntrada ?? null,
+    ]
   )
 
   return { nombreAnimalsActualitzats: rows.length }

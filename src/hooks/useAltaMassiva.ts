@@ -49,6 +49,8 @@ type Assignacio = {
   preuPerAnimal?: number
   /** Import total del lot, opcional — es reparteix a parts iguals. Excloent amb preuPerAnimal. */
   preuTotalLot?: number
+  /** Data d'entrada a la granja per a tot el bloc (AAAA-MM-DD). Si no s'informa, s'usa la data d'avui. */
+  dataEntrada?: string
 }
 
 /**

@@ -71,6 +71,11 @@ export const filaAltaMassivaSchema = z.object({
  * (import total del lot, es reparteix a parts iguals) són EXCLOENTS
  * entre si — mai els dos alhora. Alimenten el "cost d'adquisició" del
  * mòdul de Costos (docs/15_modul_costos.md).
+ * @remarks `dataEntrada` (agost 2026, opcional): data d'entrada a la
+ * granja per a tot el bloc — si no s'informa, s'usa la data d'avui
+ * (mateix comportament que abans, quan la data no era configurable).
+ * Útil per a importacions retroactives (animals que ja eren a la
+ * granja abans de donar-los d'alta al sistema).
  */
 export const assignacioBaseSchema = z.object({
   racaId: z.number().int().positive().optional(),
@@ -81,6 +86,7 @@ export const assignacioBaseSchema = z.object({
   pesMigKg: z.number().positive().max(2000).optional(),
   preuPerAnimal: z.number().nonnegative().optional(),
   preuTotalLot: z.number().nonnegative().optional(),
+  dataEntrada: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format AAAA-MM-DD').optional(),
 }).refine(
   (data) => data.lotId !== null || (data.lotNouNom !== null && data.lotNouNom.length > 0),
   { message: 'Cal seleccionar un lot existent o indicar el nom d\'un lot nou' }

@@ -33,6 +33,7 @@ El disseny original (secció 5) reservava l'alta individual exclusivament a Admi
 | Ordenació de columnes (DIB, raça, lot, estat salut, edat) | ✅ Implementat | Client-side, sense peticions addicionals al servidor |
 | Fitxa completa d'un animal (modal) | ✅ Implementat | Dades bàsiques, ubicació, historial de pesos, historial de tractaments |
 | Donar de baixa des de la fitxa (venda/mort) | ✅ Implementat | Reutilitza exactament els camps de docs/07_modul_arxiu_historic.md |
+| Data d'entrada configurable a l'alta massiva (secció 4.3c) | ✅ Implementat (agost 2026) | Per defecte avui; editable a posteriori des de Lots (`docs/14_modul_lots.md`) |
 
 
 ---
@@ -138,13 +139,14 @@ ES040123456791,2026-01-20,Mascle,
    · Pes mitjà (kg) — opcional
    · Preu de compra — opcional: per animal, o import total del lot
      (es reparteix a parts iguals)
+   · Data d'entrada * — per defecte, avui
         │
         ▼
 5. [Confirmar Alta]
    Si alguna fila indica lot_nom, es resol (o es crea) el lot abans
    d'inserir els animals.
    INSERT INTO animals (dib, raca_id, data_naixement, sexe, preu_compra, estat_actiu=TRUE)
-   INSERT INTO distribucio_animals (animal_id, lot_id, cort_id, data_entrada=TODAY)
+   INSERT INTO distribucio_animals (animal_id, lot_id, cort_id, data_entrada=<data indicada, per defecte TODAY>)
    INSERT INTO registre_pes (animal_id, data=TODAY, pes_kg) -- si s'ha indicat pes mitjà
    INSERT INTO public.audit_log (accio='ALTA_MASSIVA', nº registres, ...)
 ```
@@ -157,6 +159,14 @@ Dos camps opcionals al pas d'Assignació Base, aplicats per igual a tots els ani
 - **Preu de compra:** dues maneres excloents d'introduir-lo — "Preu per animal" (el mateix import per a cada animal) o "Import total del lot" (es reparteix a parts iguals entre tots els animals importats). Es desa a `animals.preu_compra`.
 
 Cap dels dos camps bloqueja la importació si es deixa buit. El preu de compra alimenta el "cost d'adquisició" del mòdul de Costos — veure `docs/15_modul_costos.md`.
+
+### 4.3c. Data d'Entrada [NOU — agost 2026]
+
+Camp obligatori al pas d'Assignació Base, amb la data d'avui precomplerta. Es desa a `distribucio_animals.data_entrada` de la primera distribució de cada animal del bloc — el mateix camp que determina, entre altres coses, a quin període s'atribueix el cost d'adquisició al mòdul de Costos (`docs/15_modul_costos.md`).
+
+**Motivació:** abans la data quedava fixada a `CURRENT_DATE` sense poder-se canviar, fent impossible registrar correctament un bloc d'animals que ja eren físicament a la granja abans de donar-los d'alta al sistema (alta retroactiva).
+
+**Correcció posterior:** si la data es va informar malament, es pot corregir des de la pantalla de Lots (`ModalEditarLot`, secció 3 de `docs/14_modul_lots.md`) — s'aplica a la distribució vigent de tots els animals actius del lot.
 
 ### 4.4. Gestió d'Errors en la Importació
 

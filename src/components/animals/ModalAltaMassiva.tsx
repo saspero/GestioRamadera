@@ -76,6 +76,7 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
   const [pesMigKg, setPesMigKg] = useState('')
   const [modePreu, setModePreu] = useState<'per_animal' | 'total_lot'>('per_animal')
   const [preu, setPreu] = useState('')
+  const [dataEntrada, setDataEntrada] = useState(() => new Date().toISOString().slice(0, 10))
   const inputFileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -132,6 +133,7 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
     setPesMigKg('')
     setModePreu('per_animal')
     setPreu('')
+    setDataEntrada(new Date().toISOString().slice(0, 10))
     reiniciar()
   }
 
@@ -151,6 +153,7 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
       pesMigKg: pesMigKg.trim() ? Number(pesMigKg) : undefined,
       preuPerAnimal: modePreu === 'per_animal' && preu.trim() ? Number(preu) : undefined,
       preuTotalLot: modePreu === 'total_lot' && preu.trim() ? Number(preu) : undefined,
+      dataEntrada: dataEntrada || undefined,
     })
   }
 
@@ -158,6 +161,7 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
     filesValides.length > 0 &&
     !teFilesBloquejades &&
     zonaId !== '' &&
+    dataEntrada !== '' &&
     (lotMode === 'existent' ? lotId !== '' : lotNouNom.trim().length > 0)
 
   const peu = (
@@ -383,6 +387,19 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
                   />
                 )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Data d&apos;entrada *</label>
+                <input
+                  type="date"
+                  value={dataEntrada}
+                  onChange={(e) => setDataEntrada(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                />
+                <p className="text-xs text-gray-400 mt-1">
+                  Per defecte, avui — canvia-la si els animals ja eren a la granja abans de donar-los d&apos;alta al sistema.
+                </p>
               </div>
 
               <div>

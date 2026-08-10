@@ -29,6 +29,10 @@ type ModalEditarLotProps = {
  * `animals.preu_compra` de cada animal actiu del lot (mateix criteri
  * que l'alta massiva) — a diferència del pes, és un valor únic per
  * animal.
+ * @remarks Data d'entrada (agost 2026): SOBREESCRIU
+ * `distribucio_animals.data_entrada` de la distribució vigent de cada
+ * animal actiu del lot — mateix camp que s'informa a l'alta massiva,
+ * per corregir-lo a posteriori. Deixar-lo buit el manté sense canvis.
  * @remarks Control d'accés: només es munta des de la pàgina de Lots
  * quan rol === 'Admin' || 'Veterinari'.
  */
@@ -37,6 +41,7 @@ export function ModalEditarLot({ lot, onTancar, onDesat }: ModalEditarLotProps) 
   const [nomLot, setNomLot] = useState(lot.nomLot)
   const [pesMigKg, setPesMigKg] = useState('')
   const [preuPerAnimal, setPreuPerAnimal] = useState('')
+  const [dataEntrada, setDataEntrada] = useState('')
 
   const mutacio = useMutation({
     mutationFn: async () => {
@@ -47,6 +52,7 @@ export function ModalEditarLot({ lot, onTancar, onDesat }: ModalEditarLotProps) 
           nomLot: nomLot.trim(),
           pesMigKg: pesMigKg.trim() ? Number(pesMigKg) : undefined,
           preuPerAnimal: preuPerAnimal.trim() ? Number(preuPerAnimal) : undefined,
+          dataEntrada: dataEntrada || undefined,
         }),
       })
       const json = await res.json()
@@ -126,6 +132,23 @@ export function ModalEditarLot({ lot, onTancar, onDesat }: ModalEditarLotProps) 
           />
           <p className="text-xs text-gray-400 mt-1">
             S&apos;aplica als {lot.nombreAnimals} animals actius del lot i sobreescriu el preu de compra que ja tinguessin.
+          </p>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Data d&apos;entrada
+            <span className="font-normal text-gray-400"> (opcional — deixa-la buida per no canviar-la)</span>
+          </label>
+          <input
+            type="date"
+            value={dataEntrada}
+            onChange={(e) => setDataEntrada(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+            disabled={mutacio.isPending}
+          />
+          <p className="text-xs text-gray-400 mt-1">
+            S&apos;aplica als {lot.nombreAnimals} animals actius del lot (data d&apos;entrada de la seva distribució vigent).
           </p>
         </div>
 
