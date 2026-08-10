@@ -31,22 +31,32 @@ export async function getTotalAnimals(ctx: TenantContext): Promise<TotalAnimalsB
 
 /**
  * Retorna els lots actius amb el nombre d'animals, els dies transcorreguts
- * des de la creació del lot, i el consum mitjà de pinso repartit
- * proporcionalment entre els lots d'una mateixa zona.
+ * des de l'entrada a la granja dels seus animals, i el consum mitjà
+ * de pinso repartit proporcionalment entre els lots d'una mateixa zona.
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @returns Array de lots actius amb les seves mètriques
  *
+ * @remarks Base temporal (agost 2026, FIX): `MIN(distribucio_animals.data_entrada)`
+ * dels animals actius del lot, NO `lots.data_creacio`. `data_creacio`
+ * és només la marca de temps de creació de la fila del lot a la BD i
+ * no reflecteix quan els animals hi van entrar realment — des que
+ * l'alta massiva permet indicar una `data_entrada` diferent d'avui
+ * (docs/08_modul_llistat_actius.md, secció 4.3c) i que es pot corregir
+ * a posteriori des de l'edició del lot (docs/14_modul_lots.md, secció
+ * 2b), calcular "dies" a partir de `data_creacio` quedava desconnectat
+ * d'aquest camp i mostrava xifres incorrectes (sempre ~0 en una alta
+ * feta avui amb data d'entrada retroactiva).
  * @remarks Càlcul del consum mitjà: com que consums_pinso_nau registra
  * kg per ZONA (no per lot), es reparteix proporcionalment segons el
  * nombre d'animals de cada lot dins de la zona:
  *   consum_lot = (kg totals consumits per la zona des que existeix
- *                 registre / dies des de data_creacio del lot)
+ *                 registre / dies des de l'entrada dels animals del lot)
  *                × (animals del lot a la zona / animals totals actius
  *                   a la zona)
  * La mitjana es calcula sobre tot l'històric de consums de la zona,
- * dividit pels dies transcorreguts des de la creació del lot (no
- * una finestra fixa de dies).
+ * dividit pels dies transcorreguts des de l'entrada (no una finestra
+ * fixa de dies).
  * Si un lot no té cap consum registrat a la seva zona, consumMitjaKgDia
  * és null (no 0, per distingir "sense dades" de "consum zero real").
  *
@@ -59,18 +69,19 @@ export async function getLotsActius(ctx: TenantContext): Promise<LotActiuBlock[]
     lotId: number
     nomLot: string
     nombreAnimals: string
-    diesDesDeCreacio: string
+    diesDesDeEntrada: string
     consumMitjaKgDia: string | null
   }>(
     ctx,
     `
     WITH animals_per_lot_zona AS (
-      -- Animals actius, amb el seu lot i la zona física on són (via
-      -- cort, o directament via da.zona_id si encara no tenen cort)
+      -- Animals actius, amb el seu lot, data d'entrada, i la zona
+      -- física on són (via cort, o directament via da.zona_id si
+      -- encara no tenen cort)
       SELECT
         l.id            AS lot_id,
         l.nom_lot,
-        l.data_creacio,
+        da.data_entrada,
         COALESCE(c.zona_id, da.zona_id) AS zona_id,
         da.animal_id
       FROM lots l
@@ -94,22 +105,22 @@ export async function getLotsActius(ctx: TenantContext): Promise<LotActiuBlock[]
       GROUP BY mf.zona_id
     )
     SELECT
-      apl.lot_id                                            AS "lotId",
-      apl.nom_lot                                            AS "nomLot",
-      COUNT(apl.animal_id)                                   AS "nombreAnimals",
-      GREATEST(CURRENT_DATE - apl.data_creacio, 1)           AS "diesDesDeCreacio",
+      apl.lot_id                                                     AS "lotId",
+      apl.nom_lot                                                     AS "nomLot",
+      COUNT(apl.animal_id)                                            AS "nombreAnimals",
+      GREATEST(CURRENT_DATE - MIN(apl.data_entrada), 1)               AS "diesDesDeEntrada",
       CASE
         WHEN apz.total_animals_zona IS NULL OR cpz.kg_totals IS NULL THEN NULL
         ELSE ROUND(
-          (cpz.kg_totals / GREATEST(CURRENT_DATE - apl.data_creacio, 1))
+          (cpz.kg_totals / GREATEST(CURRENT_DATE - MIN(apl.data_entrada), 1))
           * (COUNT(apl.animal_id)::numeric / apz.total_animals_zona),
           2
         )
-      END                                                     AS "consumMitjaKgDia"
+      END                                                              AS "consumMitjaKgDia"
     FROM animals_per_lot_zona apl
     LEFT JOIN animals_per_zona apz ON apz.zona_id = apl.zona_id
     LEFT JOIN consum_per_zona cpz  ON cpz.zona_id = apl.zona_id
-    GROUP BY apl.lot_id, apl.nom_lot, apl.data_creacio, apz.total_animals_zona, cpz.kg_totals
+    GROUP BY apl.lot_id, apl.nom_lot, apz.total_animals_zona, cpz.kg_totals
     ORDER BY apl.nom_lot
     `
   )
@@ -118,7 +129,7 @@ export async function getLotsActius(ctx: TenantContext): Promise<LotActiuBlock[]
     lotId: r.lotId,
     nomLot: r.nomLot,
     nombreAnimals: Number(r.nombreAnimals),
-    diesDesDeCreacio: Number(r.diesDesDeCreacio),
+    diesDesDeEntrada: Number(r.diesDesDeEntrada),
     consumMitjaKgDia: r.consumMitjaKgDia !== null ? Number(r.consumMitjaKgDia) : null,
   }))
 }

@@ -3,9 +3,9 @@ import type { LotActiuBlock } from '@/types/dashboard'
 
 /**
  * Taula de resum dels lots actius: nombre d'animals, dies transcorreguts
- * des de la creació del lot i consum mitjà de pinso (repartiment
- * proporcional per animal actiu a la zona, veure documentació de
- * getLotsActius a src/lib/db/queries/dashboard.ts).
+ * des de l'entrada a la granja dels seus animals i consum mitjà de
+ * pinso (repartiment proporcional per animal actiu a la zona, veure
+ * documentació de getLotsActius a src/lib/db/queries/dashboard.ts).
  *
  * @param props.dades - Array de blocs de lots actius
  * @returns Taula responsive amb els lots, o missatge si no n'hi ha cap
@@ -44,7 +44,7 @@ export function LotsActiusTable({ dades }: { dades: LotActiuBlock[] }) {
                   {formatNumber(lot.nombreAnimals)}
                 </td>
                 <td className="py-2 pr-4 text-right text-gray-700">
-                  {formatNumber(lot.diesDesDeCreacio)}
+                  {formatNumber(lot.diesDesDeEntrada)}
                 </td>
                 <td className="py-2 text-right text-gray-700">
                   {lot.consumMitjaKgDia !== null

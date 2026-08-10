@@ -18,14 +18,26 @@ export function formatNumber(valor: number, decimals = 0): string {
 }
 
 /**
- * Formata una data ISO (AAAA-MM-DD) o un objecte Date al format de
- * visualització DD/MM/AAAA.
+ * Formata una data ISO (AAAA-MM-DD, o un timestamp ISO complet) o un
+ * objecte Date al format de visualització DD/MM/AAAA.
  *
- * @param data - Data en format ISO (Ex: '2026-07-09') o objecte Date
+ * @param data - Data en format ISO (Ex: '2026-07-09' o '2026-07-09T00:00:00.000Z') o objecte Date
  * @returns Data formatada (Ex: '09/07/2026')
+ *
+ * @remarks FIX (agost 2026): les columnes `date`/`timestamptz` de
+ * Postgres arriben com a objecte `Date` dins de `queryTenant` (`pg`
+ * les parseja automàticament), però un cop travessen `NextResponse.json()`
+ * es serialitzen a un ISO complet (`AAAA-MM-DDTHH:mm:ss.sssZ`) — al
+ * client ja no són `instanceof Date`, són strings. Abans només es
+ * tallava als 10 primers caràcters quan `data` ja era un `Date` al
+ * servidor; una string amb la part horària es dividia tal qual per
+ * `-`, deixant `THH:mm:ss.sssZ` dins del "dia" (Ex: '09T00:00:00.000Z').
+ * Ara sempre es talla als 10 primers caràcters abans de dividir,
+ * tant si `data` ja era un `Date` com si és qualsevol de les dues
+ * variants de string.
  */
 export function formatDate(data: string | Date): string {
-  const dataIso = data instanceof Date ? data.toISOString().slice(0, 10) : data
-  const [any, mes, dia] = dataIso.split('-')
+  const dataIso = data instanceof Date ? data.toISOString() : data
+  const [any, mes, dia] = dataIso.slice(0, 10).split('-')
   return `${dia}/${mes}/${any}`
 }

@@ -48,4 +48,8 @@ describe('formatDate', () => {
     const resultat = formatDate(new Date('2026-01-01'))
     expect(resultat).toContain('2026')
   })
+
+  it('formata correctament un timestamp ISO complet amb part horària (columnes date/timestamptz un cop serialitzades per NextResponse.json)', () => {
+    expect(formatDate('2026-08-10T00:00:00.000Z')).toBe('10/08/2026')
+  })
 })

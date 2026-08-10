@@ -31,7 +31,8 @@ export type LotActiuBlock = {
   lotId: number
   nomLot: string
   nombreAnimals: number
-  diesDesDeCreacio: number
+  /** Dies des de l'entrada a la granja (MIN de `distribucio_animals.data_entrada` dels animals actius del lot) — no des de la creació de la fila del lot. */
+  diesDesDeEntrada: number
   /** Consum mitjà de pinso en kg/dia, repartit proporcionalment per animal actiu a la zona. Null si no hi ha dades de consum. */
   consumMitjaKgDia: number | null
 }
