@@ -50,6 +50,25 @@ export type CatalegsConsum = {
   destins: DestiConsum[]
 }
 
+/**
+ * Fila de l'historial de consums (pinso de sitja + farratge/palla de
+ * magatzem), combinant `consums_pinso_nau` i `moviments_farratge` —
+ * per saber on i quan s'ha fet cada consum.
+ * @remarks `id` NOMÉS és únic dins del seu `tipusOrigen` (ve de dues
+ * taules diferents) — usar `${tipusOrigen}-${id}` com a clau de llista.
+ */
+export type ConsumHistorial = {
+  id: number
+  tipusOrigen: TipusOrigen
+  nomOrigen: string
+  tipusProducte: string | null
+  nomDesti: string
+  data: string
+  quantitat: number
+  unitat: string
+  costTotal: number | null
+}
+
 /** Component (ingredient) d'un tipus de pinso, amb el seu percentatge. */
 export type ComponentPinso = {
   id: number

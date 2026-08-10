@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { TaulaEstoc } from '@/components/logistica/TaulaEstoc'
+import { TaulaHistorialConsums } from '@/components/logistica/TaulaHistorialConsums'
 import { ModalConsumMassiu } from '@/components/logistica/ModalConsumMassiu'
 import { ModalSitja } from '@/components/logistica/ModalSitja'
 import { ModalMagatzem } from '@/components/logistica/ModalMagatzem'
@@ -28,7 +29,7 @@ import type {
   TipusLlet,
 } from '@/types/logistica'
 
-type Vista = 'estoc' | 'magatzems' | 'tipus-pinso' | 'tipus-magatzem' | 'tipus-llet'
+type Vista = 'estoc' | 'historial' | 'magatzems' | 'tipus-pinso' | 'tipus-magatzem' | 'tipus-llet'
 
 /**
  * Pàgina del mòdul Magatzems (fins juliol 2026, "Logística i
@@ -211,6 +212,12 @@ export default function MagatzemsPage() {
           Control d&apos;Estoc
         </button>
         <button
+          onClick={() => setVista('historial')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${vista === 'historial' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+        >
+          Historial
+        </button>
+        <button
           onClick={() => setVista('magatzems')}
           className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${vista === 'magatzems' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
         >
@@ -244,6 +251,8 @@ export default function MagatzemsPage() {
           onCanviarEstat={(item) => mutacioCanviarEstat.mutate(item)}
         />
       )}
+
+      {vista === 'historial' && <TaulaHistorialConsums />}
 
       {vista === 'magatzems' && (
         <TaulaSitgesMagatzems

@@ -36,6 +36,7 @@ export const queryKeys = {
     tipusPinso: ['logistica', 'tipus-pinso'] as const,
     tipusMagatzem: ['logistica', 'tipus-magatzem'] as const,
     tipusLlet: ['logistica', 'tipus-llet'] as const,
+    historial: (dataInici: string, dataFi: string) => ['logistica', 'historial', dataInici, dataFi] as const,
   },
   arxiu: {
     llistat: (cerca: string, motiu: string, dataDes: string, dataFins: string) =>

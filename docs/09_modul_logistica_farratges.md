@@ -22,6 +22,7 @@
 | Vinculació de sitja/magatzem a una nau/pastura (secció 4d) | ✅ Implementat (juliol 2026) | El Destí es precompleta i bloqueja automàticament en registrar un consum |
 | Entrada d'estoc repartida entre diversos silos (secció 4e) | ✅ Implementat (juliol 2026) | Repartiment manual (l'usuari indica la quantitat exacta per a cada destinatari) |
 | Preu de compra i cost per consum (secció 4e) | ✅ Implementat (agost 2026) | Preu opcional per fila d'entrada — veure `docs/15_modul_costos.md` |
+| Historial de consums (secció 5b) | ✅ Implementat (agost 2026) | Pestanya nova: data, origen, tipus de producte i destí de cada consum (pinso i farratge/palla) |
 
 ### 0.1. Decisions ampliades sobre el disseny original
 
@@ -286,6 +287,27 @@ Vista de consulta que mostra l'estat actual de tots els espais d'emmagatzematge:
 
 ---
 
+## 5b. Pantalla: Historial de Consums [NOU — agost 2026]
+
+Pestanya "Historial" dins de Magatzems que combina `consums_pinso_nau` i `moviments_farratge` en una sola taula, per respondre "on i quan s'ha fet un consum" — inclou els consums de palla (i qualsevol altre tipus de magatzem), que abans només es podien veure agregats dins el cost d'alimentació del mòdul de Costos.
+
+| Columna | Descripció |
+|---------|-----------|
+| Data | Data del consum |
+| Origen | Nom de la sitja o magatzem d'on es va extreure |
+| Tipus | Tipus de pinso (sitja) o tipus de magatzem del catàleg tancat (Ex: *Palla*) |
+| Destí | Nau o zona de pastura on es va consumir |
+| Quantitat | En kg (sitges) o en la unitat registrada (magatzems) |
+| Cost | `cost_total` de la fila, si es va informar preu en el moment de l'entrada d'estoc (secció 4e.6) |
+
+**Filtres:** rang de dates (per defecte, els últims 3 mesos, resolt al backend), tipus d'origen (Tots/Sitges/Magatzems) i cercador de text (origen, tipus, destí) — aquests dos últims resolts al client, mateix criteri que el mòdul de Costos (volum de dades petit per a una sola granja).
+
+**Decisió confirmada amb l'usuari (agost 2026):** el cost de la palla es manté dins d'"Alimentació" al mòdul de Costos (no es desglossa com a categoria pròpia) — aquesta pantalla és la manera de consultar-lo per separat quan calgui, sense necessitat de tocar `docs/15_modul_costos.md`.
+
+**Rols amb accés:** Admin i Treballador (mateixos que la resta del mòdul). Veterinari sense accés.
+
+---
+
 ## 6. Taules de Base de Dades Implicades
 
 | Taula | Operació |
@@ -320,3 +342,4 @@ Vista de consulta que mostra l'estat actual de tots els espais d'emmagatzematge:
 | `/api/logistica/tipus-pinso` | GET, POST | Admin, Treballador | Llistat i creació de tipus de pinso |
 | `/api/logistica/tipus-pinso/[id]` | PATCH | Admin, Treballador | Edició d'un tipus de pinso |
 | `/api/logistica/entrada-estoc` | POST | Admin, Treballador | Registra una entrada d'estoc repartida manualment entre sitges o magatzems |
+| `/api/logistica/historial` | GET | Admin, Treballador | `?dataInici=&dataFi=` — historial combinat de consums (pinso + farratge/palla) |

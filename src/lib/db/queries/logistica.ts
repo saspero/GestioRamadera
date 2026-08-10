@@ -8,6 +8,7 @@ import type {
   TipusLlet,
   Sitja,
   MagatzemFarratge,
+  ConsumHistorial,
 } from '@/types/logistica'
 import { calcularQuantitatEnTones } from '@/lib/logistica/logistica-calculs'
 
@@ -172,6 +173,83 @@ export async function getCatalegsConsum(ctx: TenantContext): Promise<CatalegsCon
     ],
     destins: zones,
   }
+}
+
+/**
+ * Retorna l'historial de consums (pinso de sitja + farratge/palla de
+ * magatzem) dins d'un rang de dates, amb l'origen, el tipus de
+ * producte consumit (Ex: "Palla", del catàleg de Tipus de Magatzem)
+ * i el destí (nau/pastura) — per saber on i quan s'ha fet cada
+ * consum.
+ *
+ * @remarks Combina `consums_pinso_nau` i `moviments_farratge` amb
+ * UNION ALL, mateix criteri que `getFetsAlimentacio`
+ * (src/lib/db/queries/costos.ts) — el consum de palla no té taula
+ * pròpia, només es distingeix pel `tipus_magatzem_id` del magatzem
+ * d'origen.
+ * @remarks Control d'accés: Admin i Treballador. Veterinari sense accés.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function getHistorialConsums(
+  ctx: TenantContext,
+  params: { dataInici: string; dataFi: string }
+): Promise<ConsumHistorial[]> {
+  const rows = await queryTenant<{
+    id: number
+    tipusOrigen: 'sitja' | 'magatzem'
+    nomOrigen: string
+    tipusProducte: string | null
+    nomDesti: string
+    data: string
+    quantitat: string
+    unitat: string
+    costTotal: string | null
+  }>(
+    ctx,
+    `SELECT * FROM (
+       SELECT
+         cp.id,
+         'sitja' AS "tipusOrigen",
+         s.nom AS "nomOrigen",
+         tp.nom AS "tipusProducte",
+         z.nom AS "nomDesti",
+         cp.data,
+         cp.kg_consumits AS "quantitat",
+         'kg' AS unitat,
+         cp.cost_total AS "costTotal"
+       FROM consums_pinso_nau cp
+       JOIN sitges s ON s.id = cp.sitge_id
+       LEFT JOIN tipus_pinso_cataleg tp ON tp.id = s.tipus_pinso_id
+       JOIN zones_infraestructura z ON z.id = cp.zona_id
+       WHERE cp.data >= $1::date AND cp.data <= $2::date
+
+       UNION ALL
+
+       SELECT
+         mf.id,
+         'magatzem' AS "tipusOrigen",
+         mg.nom AS "nomOrigen",
+         tm.nom AS "tipusProducte",
+         z.nom AS "nomDesti",
+         mf.data,
+         mf.quantitat,
+         mf.unitat::text AS unitat,
+         mf.cost_total AS "costTotal"
+       FROM moviments_farratge mf
+       JOIN magatzems_farratge mg ON mg.id = mf.magatzem_id
+       LEFT JOIN tipus_magatzem_cataleg tm ON tm.id = mg.tipus_magatzem_id
+       JOIN zones_infraestructura z ON z.id = mf.zona_desti_id
+       WHERE mf.data >= $1::date AND mf.data <= $2::date
+     ) combined
+     ORDER BY data DESC, id DESC`,
+    [params.dataInici, params.dataFi]
+  )
+
+  return rows.map((r) => ({
+    ...r,
+    quantitat: Number(r.quantitat),
+    costTotal: r.costTotal !== null ? Number(r.costTotal) : null,
+  }))
 }
 
 /**
