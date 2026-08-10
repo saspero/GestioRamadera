@@ -522,16 +522,30 @@ export async function importarAnimalsMassiu(
   }
 ): Promise<{ nombreCreats: number }> {
   let lotPerDefecte = assignacio.lotId
-  if (lotPerDefecte === null) {
+  // Només cal el lot per defecte si hi ha alguna fila sense lot propi
+  // (lot_nom). Si totes les files ja porten lotId (resolt abans via
+  // resoldreLotsPerNom), crear-lo igualment duplicaria el lot: un de
+  // nou sense animals i el que ja s'ha creat/reutilitzat per les files.
+  const necessitaLotPerDefecte = animals.some((a) => a.lotId === undefined)
+  if (lotPerDefecte === null && necessitaLotPerDefecte) {
     if (!assignacio.lotNouNom) {
       throw new Error('Cal indicar un lot existent o el nom d\'un lot nou')
     }
-    const lotRows = await queryTenant<{ id: number }>(
+    const existent = await queryTenant<{ id: number }>(
       ctx,
-      `INSERT INTO lots (nom_lot) VALUES ($1) RETURNING id`,
+      `SELECT id FROM lots WHERE nom_lot = $1`,
       [assignacio.lotNouNom]
     )
-    lotPerDefecte = lotRows[0].id
+    if (existent.length > 0) {
+      lotPerDefecte = existent[0].id
+    } else {
+      const lotRows = await queryTenant<{ id: number }>(
+        ctx,
+        `INSERT INTO lots (nom_lot) VALUES ($1) RETURNING id`,
+        [assignacio.lotNouNom]
+      )
+      lotPerDefecte = lotRows[0].id
+    }
   }
 
   const dibs = animals.map((a) => a.dib)
