@@ -57,7 +57,9 @@ CREATE INDEX idx_tractaments_bloqueig_moviment ON tractaments(data_fi_bloqueig_m
     WHERE data_fi_bloqueig_moviment IS NOT NULL;
 
 -- Vista: animals amb bloqueig de moviment fora de la granja actiu
--- (mirall de v_animals_en_supressio, però per al nou camp)
+-- (mirall de v_animals_en_supressio, però per al nou camp — inclou
+-- el JOIN a medicaments_cataleg perquè nom_medicament ja no viu a
+-- medicaments des de 10_migracio_cataleg_medicaments.sql)
 CREATE VIEW v_animals_bloqueig_moviment AS
 SELECT
     a.id          AS animal_id,
@@ -66,10 +68,11 @@ SELECT
     t.data_inici,
     t.data_fi_bloqueig_moviment,
     (t.data_fi_bloqueig_moviment - CURRENT_DATE) AS dies_restants_bloqueig,
-    m.nom_medicament
+    mc.nom_medicament
 FROM tractaments t
-JOIN animals     a ON a.id = t.animal_id
-JOIN medicaments m ON m.id = t.medicament_id
+JOIN animals     a  ON a.id = t.animal_id
+JOIN medicaments m  ON m.id = t.medicament_id
+JOIN medicaments_cataleg mc ON mc.id = m.medicament_cataleg_id
 WHERE t.data_fi_bloqueig_moviment > CURRENT_DATE
   AND a.estat_actiu = TRUE
 ORDER BY t.data_fi_bloqueig_moviment ASC;
