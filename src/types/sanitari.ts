@@ -93,6 +93,7 @@ export type TractamentAmbMedicament = {
   dataInici: string
   dataFiPrevista: string | null
   dataAlliberament: string | null
+  dataFiBloquejaMoviment: string | null
   dosiAplicada: number | null
   unitatDosi: string | null
   notes: string | null
@@ -132,6 +133,7 @@ export type AplicarTractamentInput = {
   dosiAplicada?: number
   unitatDosi?: UnitatDosi
   notes?: string
+  diesBloquejaMoviment?: number
 }
 
 /**

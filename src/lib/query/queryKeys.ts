@@ -14,6 +14,7 @@ export const queryKeys = {
     fitxa: (id: number) => ['animals', 'fitxa', id] as const,
     filtres: ['animals', 'filtres'] as const,
     catalegs: ['animals', 'catalegs'] as const,
+    sortidesPendents: ['animals', 'sortides-pendents'] as const,
   },
   lots: {
     all: ['lots'] as const,

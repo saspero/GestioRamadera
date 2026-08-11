@@ -113,6 +113,12 @@ export const aplicarTractamentSchema = z.object({
   dosiAplicada: z.number().positive().optional(),
   unitatDosi: unitatDosiEnum.optional(),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  /**
+   * Dies de bloqueig de moviment fora de la granja (independent del
+   * dies_supressio del medicament) — informat des del check
+   * "Bloquejat de moviment" del formulari (docs/06_modul_sanitari.md).
+   */
+  diesBloquejaMoviment: z.number().int().min(0).optional(),
 })
 
 /**

@@ -9,6 +9,7 @@ export type ValorsFiltre = {
   zonaId: number | null
   cortId: number | null
   lotId: number | null
+  enSupressio: boolean
 }
 
 type FiltresAnimalsProps = {
@@ -60,10 +61,10 @@ export function FiltresAnimalsSelector({ valors, onChange }: FiltresAnimalsProps
       (c) => c.id === valors.cortId && c.zonaId === nouZonaId
     )
     onChange({
+      ...valors,
       ubicacioId: nouUbicacioId,
       zonaId: nouZonaId,
       cortId: cortActualValida ? valors.cortId : null,
-      lotId: valors.lotId,
     })
   }
 
@@ -124,6 +125,15 @@ export function FiltresAnimalsSelector({ valors, onChange }: FiltresAnimalsProps
           <option key={l.id} value={l.id}>{l.nom}</option>
         ))}
       </select>
+
+      <label className="flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white cursor-pointer">
+        <input
+          type="checkbox"
+          checked={valors.enSupressio}
+          onChange={(e) => onChange({ ...valors, enSupressio: e.target.checked })}
+        />
+        En supressió
+      </label>
     </div>
   )
 }

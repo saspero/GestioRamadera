@@ -567,6 +567,7 @@ export async function getTractaments(
     dataInici: string
     dataFiPrevista: string | null
     dataAlliberament: string | null
+    dataFiBloquejaMoviment: string | null
     dosiAplicada: string | null
     unitatDosi: string | null
     notes: string | null
@@ -574,14 +575,15 @@ export async function getTractaments(
     ctx,
     `SELECT
        t.id,
-       t.animal_id         AS "animalId",
-       a.dib               AS "animalDib",
-       mc.nom_medicament   AS "nomMedicament",
-       t.data_inici        AS "dataInici",
-       t.data_fi_prevista  AS "dataFiPrevista",
-       t.data_alliberament AS "dataAlliberament",
-       t.dosi_aplicada     AS "dosiAplicada",
-       t.unitat_dosi       AS "unitatDosi",
+       t.animal_id                  AS "animalId",
+       a.dib                        AS "animalDib",
+       mc.nom_medicament            AS "nomMedicament",
+       t.data_inici                 AS "dataInici",
+       t.data_fi_prevista           AS "dataFiPrevista",
+       t.data_alliberament          AS "dataAlliberament",
+       t.data_fi_bloqueig_moviment  AS "dataFiBloquejaMoviment",
+       t.dosi_aplicada              AS "dosiAplicada",
+       t.unitat_dosi                AS "unitatDosi",
        t.notes
      FROM tractaments t
      JOIN animals a              ON a.id = t.animal_id
@@ -639,6 +641,7 @@ export async function aplicarTractament(
     dosiAplicada?: number
     unitatDosi?: string
     notes?: string
+    diesBloquejaMoviment?: number
   }
 ): Promise<{ nombreTractaments: number }> {
   const animalIds = params.animalIds
@@ -675,12 +678,14 @@ export async function aplicarTractament(
     `WITH nous_tractaments AS (
        INSERT INTO tractaments (
          animal_id, medicament_id, data_inici, data_fi_prevista,
-         dosi_aplicada, unitat_dosi, notes, aplicat_per, cost_calculat
+         dosi_aplicada, unitat_dosi, notes, aplicat_per, cost_calculat,
+         bloqueig_moviment_dies
        )
        SELECT
          t.animal_id, $2::integer, $3::date, $4::date,
          $5::decimal, $6, $7, $8,
-         CASE WHEN $5::decimal IS NOT NULL THEN ($5::decimal / m.quantitat_per_unitat) * m.preu_compra ELSE NULL END
+         CASE WHEN $5::decimal IS NOT NULL THEN ($5::decimal / m.quantitat_per_unitat) * m.preu_compra ELSE NULL END,
+         $10::integer
        FROM UNNEST($1::integer[]) AS t(animal_id)
        CROSS JOIN medicaments m
        WHERE m.id = $2::integer
@@ -702,6 +707,7 @@ export async function aplicarTractament(
       params.notes ?? null,
       ctx.userId,
       dosiTotal,
+      params.diesBloquejaMoviment ?? null,
     ]
   )
 

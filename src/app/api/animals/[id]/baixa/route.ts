@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { TenantContext, Rol } from '@/lib/db/client'
 import { auditLog } from '@/lib/db/client'
-import { comprovarBloquejComercial, registrarBaixa } from '@/lib/db/queries/baixes'
-import { registrarBaixaSchema } from '@/lib/validators/baixes'
+import {
+  comprovarBloquejComercial,
+  comprovarBloquejMoviment,
+  registrarBaixa,
+  actualitzarDadesAbarrar,
+} from '@/lib/db/queries/baixes'
+import { registrarBaixaSchema, actualitzarSortidaAbarrarSchema } from '@/lib/validators/baixes'
 
 /**
  * POST /api/animals/[id]/baixa
@@ -59,12 +64,21 @@ export async function POST(
       )
     }
 
-    if (parsed.data.motiu === 'Venda') {
-      const bloqueig = await comprovarBloquejComercial(ctx, animalId)
-      if (bloqueig) {
+    if (parsed.data.motiu === 'Venda' || parsed.data.motiu === 'Abarrar') {
+      const bloqueigComercial = await comprovarBloquejComercial(ctx, animalId)
+      if (bloqueigComercial) {
         return NextResponse.json(
           {
-            error: `L'animal ${bloqueig.dib} no pot ser venut fins al ${bloqueig.dataAlliberament} per període de supressió del tractament ${bloqueig.nomMedicament}.`,
+            error: `L'animal ${bloqueigComercial.dib} no pot ser venut fins al ${bloqueigComercial.dataAlliberament} per període de supressió del tractament ${bloqueigComercial.nomMedicament}.`,
+          },
+          { status: 409 }
+        )
+      }
+      const bloqueigMoviment = await comprovarBloquejMoviment(ctx, animalId)
+      if (bloqueigMoviment) {
+        return NextResponse.json(
+          {
+            error: `L'animal ${bloqueigMoviment.dib} no pot sortir de la granja fins al ${bloqueigMoviment.dataFiBloquejaMoviment} per bloqueig de moviment del tractament ${bloqueigMoviment.nomMedicament}.`,
           },
           { status: 409 }
         )
@@ -73,10 +87,17 @@ export async function POST(
 
     await registrarBaixa(ctx, animalId, parsed.data)
 
+    const accio =
+      parsed.data.motiu === 'Venda'
+        ? 'BAIXA_VENDA'
+        : parsed.data.motiu === 'Mort'
+          ? 'BAIXA_MORT'
+          : 'SORTIDA_ABARRAR'
+
     await auditLog({
       tenantId,
       userId: ctx.userId,
-      accio: parsed.data.motiu === 'Venda' ? 'BAIXA_VENDA' : 'BAIXA_MORT',
+      accio,
       taulaAfectada: 'baixes',
       registreId: animalId,
       dadesJson: parsed.data,
@@ -86,6 +107,71 @@ export async function POST(
     return NextResponse.json({ ok: true })
   } catch (error) {
     console.error('[POST /api/animals/[id]/baixa]', error)
+    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
+  }
+}
+
+/**
+ * PATCH /api/animals/[id]/baixa
+ *
+ * Completa o corregeix el pes de sortida i els preus/llindar d'una
+ * sortida "Abarrar" ja registrada per a aquest animal (agost 2026) —
+ * aquestes dades sovint no es coneixen fins després de la sortida.
+ *
+ * @param request - Body: ActualitzarSortidaAbarrarInput (tots els camps opcionals)
+ * @param context - Paràmetres de ruta amb l'id de l'animal
+ * @returns JSON { ok: true }, o error 400/401/403/500
+ *
+ * @remarks Control d'accés: Admin i Veterinari, igual que el POST.
+ * @remarks Multitenancy: delega a actualitzarDadesAbarrar
+ * (src/lib/db/queries/baixes.ts), aïllada via queryTenant/search_path.
+ */
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const ctx: TenantContext = {
+    userId: Number(request.headers.get('x-user-id')),
+    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
+    rol: request.headers.get('x-user-rol') as Rol,
+  }
+  const tenantId = Number(request.headers.get('x-tenant-id'))
+
+  if (!ctx.tenantSchema) {
+    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
+  }
+  if (ctx.rol !== 'Admin' && ctx.rol !== 'Veterinari') {
+    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
+  }
+
+  try {
+    const { id } = await context.params
+    const animalId = Number(id)
+
+    const body = await request.json()
+    const parsed = actualitzarSortidaAbarrarSchema.safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Dades incorrectes', details: parsed.error.flatten() },
+        { status: 400 }
+      )
+    }
+
+    await actualitzarDadesAbarrar(ctx, animalId, parsed.data)
+
+    await auditLog({
+      tenantId,
+      userId: ctx.userId,
+      accio: 'SORTIDA_ABARRAR_ACTUALITZADA',
+      taulaAfectada: 'baixes',
+      registreId: animalId,
+      dadesJson: parsed.data,
+      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+    })
+
+    return NextResponse.json({ ok: true })
+  } catch (error) {
+    console.error('[PATCH /api/animals/[id]/baixa]', error)
     return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
   }
 }

@@ -32,6 +32,8 @@ type TaulaAnimalsProps = {
   potMoure: boolean
   /** Callback cridat després d'un moviment o una baixa (individual o massiva) amb èxit, per recarregar el llistat. */
   onAnimalsMoguts: () => void
+  /** Valors de filtre a preseleccionar en muntar (ex. arribant des del Dashboard amb ?filtre=supressio). */
+  filtreInicial?: Partial<ValorsFiltre>
 }
 
 /**
@@ -78,6 +80,7 @@ export function TaulaAnimals({
   carregant,
   potMoure,
   onAnimalsMoguts,
+  filtreInicial,
 }: TaulaAnimalsProps) {
   const [seleccionats, setSeleccionats] = useState<Set<number>>(new Set())
   const [modalMoureObert, setModalMoureObert] = useState(false)
@@ -87,6 +90,8 @@ export function TaulaAnimals({
     zonaId: null,
     cortId: null,
     lotId: null,
+    enSupressio: false,
+    ...filtreInicial,
   })
   const [ordre, setOrdre] = useState<{ columna: ColumnaOrdenable; direccio: DireccioOrdre } | null>(null)
   const [animalObertId, setAnimalObertId] = useState<number | null>(null)
@@ -97,6 +102,7 @@ export function TaulaAnimals({
       if (filtres.zonaId !== null && a.zonaId !== filtres.zonaId) return false
       if (filtres.cortId !== null && a.cortId !== filtres.cortId) return false
       if (filtres.lotId !== null && a.lotId !== filtres.lotId) return false
+      if (filtres.enSupressio && !a.enSupressio) return false
       return true
     })
   }, [animals, filtres])

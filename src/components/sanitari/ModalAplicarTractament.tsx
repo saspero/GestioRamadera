@@ -73,6 +73,8 @@ export function ModalAplicarTractament({
   const [dosiAplicada, setDosiAplicada] = useState('')
   const [unitatDosi, setUnitatDosi] = useState<UnitatDosi | ''>('')
   const [notes, setNotes] = useState('')
+  const [bloquejaMoviment, setBloquejaMoviment] = useState(false)
+  const [diesBloquejaMoviment, setDiesBloquejaMoviment] = useState('')
 
   /**
    * En canviar el medicament seleccionat, precompleta automàticament
@@ -92,7 +94,8 @@ export function ModalAplicarTractament({
   const potConfirmar =
     medicamentId !== '' &&
     dataInici.trim() !== '' &&
-    (mode === 'individual' ? !!animalIdPreseleccionat : lotId !== '')
+    (mode === 'individual' ? !!animalIdPreseleccionat : lotId !== '') &&
+    (!bloquejaMoviment || diesBloquejaMoviment.trim() !== '')
 
   const mutacio = useMutation({
     mutationFn: async () => {
@@ -103,6 +106,8 @@ export function ModalAplicarTractament({
         dosiAplicada: dosiAplicada.trim() ? Number(dosiAplicada) : undefined,
         unitatDosi: unitatDosi || undefined,
         notes: notes.trim() || undefined,
+        diesBloquejaMoviment:
+          bloquejaMoviment && diesBloquejaMoviment.trim() ? Number(diesBloquejaMoviment) : undefined,
       }
       if (mode === 'individual') {
         body.animalIds = [animalIdPreseleccionat]
@@ -245,6 +250,36 @@ export function ModalAplicarTractament({
             rows={2}
             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
           />
+        </div>
+
+        <div>
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+            <input
+              type="checkbox"
+              checked={bloquejaMoviment}
+              onChange={(e) => {
+                setBloquejaMoviment(e.target.checked)
+                if (!e.target.checked) setDiesBloquejaMoviment('')
+              }}
+            />
+            Bloquejat de moviment fora de la granja
+          </label>
+          {bloquejaMoviment && (
+            <div className="mt-2">
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Dies de bloqueig
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={diesBloquejaMoviment}
+                onChange={(e) => setDiesBloquejaMoviment(e.target.value)}
+                placeholder="Nombre de dies"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+              />
+            </div>
+          )}
         </div>
 
         {mutacio.isError && (

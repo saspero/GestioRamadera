@@ -30,6 +30,58 @@ export async function comprovarBloquejComercial(
 }
 
 /**
+ * Comprova si un animal té un bloqueig de moviment fora de la granja
+ * actiu (camp independent del bloqueig comercial per supressió —
+ * veure docs/06_modul_sanitari.md, "Bloquejat de moviment").
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @param animalId - Id de l'animal a comprovar
+ * @returns Dades del bloqueig si n'hi ha un actiu, o null si no
+ *
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function comprovarBloquejMoviment(
+  ctx: TenantContext,
+  animalId: number
+): Promise<{ dib: string; dataFiBloquejaMoviment: string; nomMedicament: string } | null> {
+  const rows = await queryTenant<{
+    dib: string
+    dataFiBloquejaMoviment: string
+    nomMedicament: string
+  }>(
+    ctx,
+    `SELECT dib, data_fi_bloqueig_moviment AS "dataFiBloquejaMoviment", nom_medicament AS "nomMedicament"
+     FROM v_animals_bloqueig_moviment
+     WHERE animal_id = $1`,
+    [animalId]
+  )
+  return rows[0] ?? null
+}
+
+/**
+ * Versió massiva de comprovarBloquejMoviment(), per validar tot un
+ * lot d'una sola consulta abans d'una sortida massiva.
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @param animalIds - Ids dels animals a comprovar
+ * @returns Array (buit si cap) amb els animals bloquejats
+ *
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function comprovarBloquejosMoviment(
+  ctx: TenantContext,
+  animalIds: number[]
+): Promise<{ dib: string; dataFiBloquejaMoviment: string; nomMedicament: string }[]> {
+  return queryTenant(
+    ctx,
+    `SELECT dib, data_fi_bloqueig_moviment AS "dataFiBloquejaMoviment", nom_medicament AS "nomMedicament"
+     FROM v_animals_bloqueig_moviment
+     WHERE animal_id = ANY($1::integer[])`,
+    [animalIds]
+  )
+}
+
+/**
  * Registra la baixa d'un animal (venda o mort), seguint exactament
  * el flux documentat a docs/07_modul_arxiu_historic.md, seccions
  * 3.4 (venda) i 4.3 (mort).
@@ -86,7 +138,7 @@ export async function registrarBaixa(
         ctx.userId,
       ]
     )
-  } else {
+  } else if (params.motiu === 'Mort') {
     await queryTenant(
       ctx,
       `WITH nova_baixa AS (
@@ -104,7 +156,121 @@ export async function registrarBaixa(
        WHERE animal_id = $1 AND data_sortida IS NULL`,
       [animalId, params.dataBaixa, params.causaMort, params.codiRecollidaCadavers, ctx.userId]
     )
+  } else {
+    await queryTenant(
+      ctx,
+      `WITH nova_baixa AS (
+         INSERT INTO baixes (
+           animal_id, motiu, data_baixa, pes_entrada_kg, pes_sortida_kg,
+           preu_kg_fins_llindar, preu_kg_mes_llindar, llindar_kg, registrat_per
+         )
+         VALUES ($1, 'Abarrar', $2, $3, $4, $5, $6, COALESCE($7, 100), $8)
+       ),
+       actualitza_animal AS (
+         UPDATE animals SET estat_actiu = FALSE WHERE id = $1
+       )
+       UPDATE distribucio_animals
+       SET data_sortida = $2
+       WHERE animal_id = $1 AND data_sortida IS NULL`,
+      [
+        animalId,
+        params.dataBaixa,
+        params.pesEntradaKg ?? null,
+        params.pesSortidaKg ?? null,
+        params.preuKgFinsLlindar ?? null,
+        params.preuKgMesLlindar ?? null,
+        params.llindarKg ?? null,
+        ctx.userId,
+      ]
+    )
   }
+}
+
+/**
+ * Completa o actualitza el pes de sortida i els preus/llindar d'una
+ * sortida "Abarrar" ja registrada (agost 2026) — pensat per al cas
+ * habitual on aquestes dades no es coneixen fins més tard.
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @param animalId - Id de l'animal amb la sortida d'Abarrar a completar
+ * @param params - Camps a actualitzar, ja validats amb Zod
+ * @returns Promise que es resol un cop actualitzada la baixa
+ *
+ * @remarks Un animal amb estat_actiu = FALSE té com a màxim una fila
+ * a `baixes` (mateixa assumpció que getFitxaArxiu), per això
+ * n'hi ha prou amb animal_id + motiu='Abarrar' per identificar-la.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function actualitzarDadesAbarrar(
+  ctx: TenantContext,
+  animalId: number,
+  params: {
+    pesEntradaKg?: number
+    pesSortidaKg?: number
+    preuKgFinsLlindar?: number
+    preuKgMesLlindar?: number
+    llindarKg?: number
+  }
+): Promise<void> {
+  await queryTenant(
+    ctx,
+    `UPDATE baixes
+     SET pes_entrada_kg        = COALESCE($2, pes_entrada_kg),
+         pes_sortida_kg        = COALESCE($3, pes_sortida_kg),
+         preu_kg_fins_llindar  = COALESCE($4, preu_kg_fins_llindar),
+         preu_kg_mes_llindar   = COALESCE($5, preu_kg_mes_llindar),
+         llindar_kg            = COALESCE($6, llindar_kg)
+     WHERE animal_id = $1 AND motiu = 'Abarrar'`,
+    [
+      animalId,
+      params.pesEntradaKg ?? null,
+      params.pesSortidaKg ?? null,
+      params.preuKgFinsLlindar ?? null,
+      params.preuKgMesLlindar ?? null,
+      params.llindarKg ?? null,
+    ]
+  )
+}
+
+/**
+ * Llista les sortides "Abarrar" pendents de completar (pes de sortida
+ * o algun dels preus encara no informats), per mostrar-les a la
+ * pestanya Sortides de Moviment Animals amb un botó "Completar dades".
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @returns Sortides d'Abarrar amb algun camp pendent, les més recents primer
+ *
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function getSortidesAbarrarPendents(ctx: TenantContext): Promise<
+  {
+    animalId: number
+    dib: string
+    dataBaixa: string
+    pesEntradaKg: number | null
+    pesSortidaKg: number | null
+    preuKgFinsLlindar: number | null
+    preuKgMesLlindar: number | null
+    llindarKg: number
+  }[]
+> {
+  return queryTenant(
+    ctx,
+    `SELECT
+       b.animal_id             AS "animalId",
+       a.dib,
+       b.data_baixa             AS "dataBaixa",
+       b.pes_entrada_kg         AS "pesEntradaKg",
+       b.pes_sortida_kg         AS "pesSortidaKg",
+       b.preu_kg_fins_llindar   AS "preuKgFinsLlindar",
+       b.preu_kg_mes_llindar    AS "preuKgMesLlindar",
+       b.llindar_kg             AS "llindarKg"
+     FROM baixes b
+     JOIN animals a ON a.id = b.animal_id
+     WHERE b.motiu = 'Abarrar'
+       AND (b.pes_sortida_kg IS NULL OR b.preu_kg_fins_llindar IS NULL OR b.preu_kg_mes_llindar IS NULL)
+     ORDER BY b.data_baixa DESC`
+  )
 }
 
 /**

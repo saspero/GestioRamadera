@@ -30,14 +30,42 @@ export const baixaMortSchema = z.object({
     .max(100),
 })
 
+/**
+ * Camps de sortida per "Abarrar" (contracte de pes guanyat, agost
+ * 2026): tots els camps de pes/preu són opcionals — es poden
+ * completar més tard amb `actualitzarSortidaAbarrarSchema` un cop
+ * es coneix el pes de sortida i el preu pactat.
+ */
+export const baixaAbarrarSchema = z.object({
+  motiu: z.literal('Abarrar'),
+  dataBaixa: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format AAAA-MM-DD'),
+  pesEntradaKg: z.number().positive().optional(),
+  pesSortidaKg: z.number().positive().optional(),
+  preuKgFinsLlindar: z.number().positive().optional(),
+  preuKgMesLlindar: z.number().positive().optional(),
+  llindarKg: z.number().positive().optional(),
+})
+
 export const registrarBaixaSchema = z.discriminatedUnion('motiu', [
   baixaVendaSchema,
   baixaMortSchema,
+  baixaAbarrarSchema,
 ])
+
+/** Completar més tard el pes de sortida i els preus d'una sortida "Abarrar" ja registrada. */
+export const actualitzarSortidaAbarrarSchema = z.object({
+  pesEntradaKg: z.number().positive().optional(),
+  pesSortidaKg: z.number().positive().optional(),
+  preuKgFinsLlindar: z.number().positive().optional(),
+  preuKgMesLlindar: z.number().positive().optional(),
+  llindarKg: z.number().positive().optional(),
+})
 
 export type BaixaVendaInput = z.infer<typeof baixaVendaSchema>
 export type BaixaMortInput = z.infer<typeof baixaMortSchema>
+export type BaixaAbarrarInput = z.infer<typeof baixaAbarrarSchema>
 export type RegistrarBaixaInput = z.infer<typeof registrarBaixaSchema>
+export type ActualitzarSortidaAbarrarInput = z.infer<typeof actualitzarSortidaAbarrarSchema>
 
 /**
  * Fila d'un animal dins d'una baixa massiva: només els camps que

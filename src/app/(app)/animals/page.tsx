@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Plus, UserPlus } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { TaulaAnimals } from '@/components/animals/TaulaAnimals'
@@ -30,9 +31,23 @@ import type { AnimalActiu } from '@/types/db'
  * la selecció múltiple/moviment de lot per a Admin i Veterinari.
  * Aquesta comprovació és només visual — els endpoints tornen a
  * validar el rol igualment.
+ * @remarks Embolicada amb Suspense perquè useSearchParams() (llegit
+ * a AnimalsPageContent per preseleccionar el filtre "En supressió"
+ * quan s'arriba des del Dashboard amb ?filtre=supressio) ho requereix
+ * a l'App Router.
  */
 export default function AnimalsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AnimalsPageContent />
+    </Suspense>
+  )
+}
+
+function AnimalsPageContent() {
   const { rol } = useSessio()
+  const searchParams = useSearchParams()
+  const filtreSupressio = searchParams.get('filtre') === 'supressio'
   const [cerca, setCerca] = useState('')
   const [cercaDebounced, setCercaDebounced] = useState('')
   const [modalMassivaObert, setModalMassivaObert] = useState(false)
@@ -91,6 +106,7 @@ export default function AnimalsPage() {
         carregant={isLoading}
         potMoure={potMoure}
         onAnimalsMoguts={() => {}}
+        filtreInicial={filtreSupressio ? { enSupressio: true } : undefined}
       />
 
       {modalMassivaObert && (

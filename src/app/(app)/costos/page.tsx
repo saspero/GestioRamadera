@@ -269,22 +269,24 @@ function VistaResum() {
             <TargetaCost etiqueta="Cost total" valor={`${formatNumber(resum.costTotal, 2)} €`} />
           </div>
 
-          <div className="bg-white rounded-lg border border-gray-200 p-4">
-            <p className="text-sm text-gray-500">Cost mitjà per vedell</p>
-            <p className="text-2xl font-bold text-gray-900 mt-1">
-              {formatNumber(resum.costPerAnimal, 2)} € <span className="text-sm font-normal text-gray-400">/ vedell</span>
-            </p>
-            <p className="text-xs text-gray-400 mt-1">
-              Cost total ÷ {resum.capBestiarActiu} vedell{resum.capBestiarActiu === 1 ? '' : 's'} actiu
-              {resum.capBestiarActiu === 1 ? '' : 's'}
-            </p>
-            {resum.capBestiar > resum.capBestiarActiu && (
-              <p className="text-xs text-amber-700 mt-1">
-                {resum.capBestiar - resum.capBestiarActiu} donat{resum.capBestiar - resum.capBestiarActiu === 1 ? '' : 's'} de baixa
-                dins el període — el seu cost s&apos;imputa a la resta.
+          {dimensio === 'lot' && (
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <p className="text-sm text-gray-500">Cost mitjà per vedell</p>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {formatNumber(resum.costPerAnimal, 2)} € <span className="text-sm font-normal text-gray-400">/ vedell</span>
               </p>
-            )}
-          </div>
+              <p className="text-xs text-gray-400 mt-1">
+                Cost total ÷ {resum.capBestiarActiu} vedell{resum.capBestiarActiu === 1 ? '' : 's'} actiu
+                {resum.capBestiarActiu === 1 ? '' : 's'}
+              </p>
+              {resum.capBestiar > resum.capBestiarActiu && (
+                <p className="text-xs text-amber-700 mt-1">
+                  {resum.capBestiar - resum.capBestiarActiu} donat{resum.capBestiar - resum.capBestiarActiu === 1 ? '' : 's'} de baixa
+                  dins el període — el seu cost s&apos;imputa a la resta.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="bg-white rounded-lg border border-gray-200 p-4">
             <BarraApiladaCost
