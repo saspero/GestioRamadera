@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { X } from 'lucide-react'
+import { X, ChevronDown, ChevronUp } from 'lucide-react'
 import { CercadorRapid } from '@/components/shared/CercadorRapid'
 import { ModalRegistrarSortida } from '@/components/moviment-animals/ModalRegistrarSortida'
 import { queryKeys } from '@/lib/query/queryKeys'
@@ -135,6 +135,7 @@ function SortidaMassivaForm({ tipus }: { tipus: 'Escorxador' | 'Abarrar' }) {
 
   const [filesEscorxador, setFilesEscorxador] = useState<Record<number, FilaEscorxador>>({})
   const [filesAbarrar, setFilesAbarrar] = useState<Record<number, FilaAbarrar>>({})
+  const [mostrarSeleccionats, setMostrarSeleccionats] = useState(true)
 
   const [preuKg, setPreuKg] = useState('')
   const [costTransport, setCostTransport] = useState('')
@@ -142,6 +143,7 @@ function SortidaMassivaForm({ tipus }: { tipus: 'Escorxador' | 'Abarrar' }) {
   const [llindarKg, setLlindarKg] = useState('100')
   const [preuKgFinsLlindar, setPreuKgFinsLlindar] = useState('')
   const [preuKgMesLlindar, setPreuKgMesLlindar] = useState('')
+  const [pesSortidaMitjaKg, setPesSortidaMitjaKg] = useState('')
 
   const { data: animals = [] } = useQuery<AnimalActiu[]>({
     queryKey: queryKeys.animals.llistat(''),
@@ -180,6 +182,18 @@ function SortidaMassivaForm({ tipus }: { tipus: 'Escorxador' | 'Abarrar' }) {
 
   function treureAnimal(id: number) {
     setSelectedIds((prev) => prev.filter((x) => x !== id))
+  }
+
+  /** Aplica el pes de sortida mitjà introduït a TOTS els animals seleccionats — les files individuals segueixen editables després. */
+  function aplicarPesSortidaMitja() {
+    if (!pesSortidaMitjaKg.trim()) return
+    setFilesAbarrar((prev) => {
+      const nou = { ...prev }
+      for (const id of selectedIds) {
+        nou[id] = { pesEntradaKg: nou[id]?.pesEntradaKg ?? '', pesSortidaKg: pesSortidaMitjaKg }
+      }
+      return nou
+    })
   }
 
   function handleGrupChange(camp: 'lotId' | 'ubicacioId' | 'zonaId', value: string) {
@@ -269,6 +283,7 @@ function SortidaMassivaForm({ tipus }: { tipus: 'Escorxador' | 'Abarrar' }) {
       setFilesEscorxador({})
       setFilesAbarrar({})
       setGrupId('')
+      setPesSortidaMitjaKg('')
     },
     onError: (err) => toastError(err, 'Error en registrar les sortides'),
   })
@@ -366,115 +381,155 @@ function SortidaMassivaForm({ tipus }: { tipus: 'Escorxador' | 'Abarrar' }) {
 
       {animalsSeleccionats.length > 0 && (
         <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
-          <h2 className="text-sm font-semibold text-gray-900">
+          <button
+            type="button"
+            onClick={() => setMostrarSeleccionats((prev) => !prev)}
+            className="w-full flex items-center justify-between text-sm font-semibold text-gray-900"
+          >
             Animals seleccionats ({animalsSeleccionats.length})
-          </h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-gray-500 border-b border-gray-100">
-                  <th className="py-1.5 pr-2">DIB</th>
-                  {tipus === 'Escorxador' ? (
-                    <>
-                      <th className="py-1.5 pr-2">Pes viu (kg) *</th>
-                      <th className="py-1.5 pr-2">Pes canal (kg)</th>
-                    </>
-                  ) : (
-                    <>
-                      <th className="py-1.5 pr-2">Pes entrada (kg)</th>
-                      <th className="py-1.5 pr-2">Pes sortida (kg)</th>
-                    </>
-                  )}
-                  <th className="py-1.5 w-8" />
-                </tr>
-              </thead>
-              <tbody>
-                {animalsSeleccionats.map((animal) => (
-                  <tr key={animal.id} className="border-t border-gray-50">
-                    <td className="py-1.5 pr-2 font-medium text-gray-900">{animal.dib}</td>
-                    {tipus === 'Escorxador' ? (
-                      <>
-                        <td className="py-1.5 pr-2">
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={filesEscorxador[animal.id]?.pesViuKg ?? ''}
-                            onChange={(e) =>
-                              setFilesEscorxador((prev) => ({
-                                ...prev,
-                                [animal.id]: { ...prev[animal.id], pesViuKg: e.target.value, pesCanalKg: prev[animal.id]?.pesCanalKg ?? '' },
-                              }))
-                            }
-                            className="w-24 px-2 py-1 border border-gray-300 rounded-md"
-                          />
+            {mostrarSeleccionats ? (
+              <ChevronUp size={16} aria-hidden="true" />
+            ) : (
+              <ChevronDown size={16} aria-hidden="true" />
+            )}
+          </button>
+
+          {mostrarSeleccionats && (
+            <>
+              {tipus === 'Abarrar' && (
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Pes de sortida mitjà (kg)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={pesSortidaMitjaKg}
+                      onChange={(e) => setPesSortidaMitjaKg(e.target.value)}
+                      placeholder="Aplica el mateix pes a tots els vedells"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={aplicarPesSortidaMitja}
+                    disabled={!pesSortidaMitjaKg.trim()}
+                    className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium
+                               rounded-lg min-h-[42px] disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Aplicar a tots
+                  </button>
+                </div>
+              )}
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-gray-500 border-b border-gray-100">
+                      <th className="py-1.5 pr-2">DIB</th>
+                      {tipus === 'Escorxador' ? (
+                        <>
+                          <th className="py-1.5 pr-2">Pes viu (kg) *</th>
+                          <th className="py-1.5 pr-2">Pes canal (kg)</th>
+                        </>
+                      ) : (
+                        <>
+                          <th className="py-1.5 pr-2">Pes entrada (kg)</th>
+                          <th className="py-1.5 pr-2">Pes sortida (kg)</th>
+                        </>
+                      )}
+                      <th className="py-1.5 w-8" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {animalsSeleccionats.map((animal) => (
+                      <tr key={animal.id} className="border-t border-gray-50">
+                        <td className="py-1.5 pr-2 font-medium text-gray-900">{animal.dib}</td>
+                        {tipus === 'Escorxador' ? (
+                          <>
+                            <td className="py-1.5 pr-2">
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={filesEscorxador[animal.id]?.pesViuKg ?? ''}
+                                onChange={(e) =>
+                                  setFilesEscorxador((prev) => ({
+                                    ...prev,
+                                    [animal.id]: { ...prev[animal.id], pesViuKg: e.target.value, pesCanalKg: prev[animal.id]?.pesCanalKg ?? '' },
+                                  }))
+                                }
+                                className="w-24 px-2 py-1 border border-gray-300 rounded-md"
+                              />
+                            </td>
+                            <td className="py-1.5 pr-2">
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={filesEscorxador[animal.id]?.pesCanalKg ?? ''}
+                                onChange={(e) =>
+                                  setFilesEscorxador((prev) => ({
+                                    ...prev,
+                                    [animal.id]: { ...prev[animal.id], pesCanalKg: e.target.value, pesViuKg: prev[animal.id]?.pesViuKg ?? '' },
+                                  }))
+                                }
+                                className="w-24 px-2 py-1 border border-gray-300 rounded-md"
+                              />
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="py-1.5 pr-2">
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={filesAbarrar[animal.id]?.pesEntradaKg ?? ''}
+                                onChange={(e) =>
+                                  setFilesAbarrar((prev) => ({
+                                    ...prev,
+                                    [animal.id]: { ...prev[animal.id], pesEntradaKg: e.target.value, pesSortidaKg: prev[animal.id]?.pesSortidaKg ?? '' },
+                                  }))
+                                }
+                                className="w-24 px-2 py-1 border border-gray-300 rounded-md"
+                              />
+                            </td>
+                            <td className="py-1.5 pr-2">
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={filesAbarrar[animal.id]?.pesSortidaKg ?? ''}
+                                onChange={(e) =>
+                                  setFilesAbarrar((prev) => ({
+                                    ...prev,
+                                    [animal.id]: { ...prev[animal.id], pesSortidaKg: e.target.value, pesEntradaKg: prev[animal.id]?.pesEntradaKg ?? '' },
+                                  }))
+                                }
+                                placeholder="Opcional"
+                                className="w-24 px-2 py-1 border border-gray-300 rounded-md"
+                              />
+                            </td>
+                          </>
+                        )}
+                        <td className="py-1.5">
+                          <button
+                            type="button"
+                            onClick={() => treureAnimal(animal.id)}
+                            className="text-gray-400 hover:text-red-600"
+                            aria-label={`Treure ${animal.dib}`}
+                          >
+                            <X size={16} aria-hidden="true" />
+                          </button>
                         </td>
-                        <td className="py-1.5 pr-2">
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={filesEscorxador[animal.id]?.pesCanalKg ?? ''}
-                            onChange={(e) =>
-                              setFilesEscorxador((prev) => ({
-                                ...prev,
-                                [animal.id]: { ...prev[animal.id], pesCanalKg: e.target.value, pesViuKg: prev[animal.id]?.pesViuKg ?? '' },
-                              }))
-                            }
-                            className="w-24 px-2 py-1 border border-gray-300 rounded-md"
-                          />
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="py-1.5 pr-2">
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={filesAbarrar[animal.id]?.pesEntradaKg ?? ''}
-                            onChange={(e) =>
-                              setFilesAbarrar((prev) => ({
-                                ...prev,
-                                [animal.id]: { ...prev[animal.id], pesEntradaKg: e.target.value, pesSortidaKg: prev[animal.id]?.pesSortidaKg ?? '' },
-                              }))
-                            }
-                            className="w-24 px-2 py-1 border border-gray-300 rounded-md"
-                          />
-                        </td>
-                        <td className="py-1.5 pr-2">
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={filesAbarrar[animal.id]?.pesSortidaKg ?? ''}
-                            onChange={(e) =>
-                              setFilesAbarrar((prev) => ({
-                                ...prev,
-                                [animal.id]: { ...prev[animal.id], pesSortidaKg: e.target.value, pesEntradaKg: prev[animal.id]?.pesEntradaKg ?? '' },
-                              }))
-                            }
-                            placeholder="Opcional"
-                            className="w-24 px-2 py-1 border border-gray-300 rounded-md"
-                          />
-                        </td>
-                      </>
-                    )}
-                    <td className="py-1.5">
-                      <button
-                        type="button"
-                        onClick={() => treureAnimal(animal.id)}
-                        className="text-gray-400 hover:text-red-600"
-                        aria-label={`Treure ${animal.dib}`}
-                      >
-                        <X size={16} aria-hidden="true" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {tipus === 'Abarrar' && (
-            <p className="text-xs text-gray-400">
-              El pes d&apos;entrada es prellindat amb el darrer pes registrat de cada animal — es pot corregir. Tots els camps de pes i preu són opcionals, es poden completar més tard.
-            </p>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {tipus === 'Abarrar' && (
+                <p className="text-xs text-gray-400">
+                  El pes d&apos;entrada es prellindat amb el darrer pes registrat de cada animal — es pot corregir. Tots els camps de pes i preu són opcionals, es poden completar més tard.
+                </p>
+              )}
+            </>
           )}
         </div>
       )}
