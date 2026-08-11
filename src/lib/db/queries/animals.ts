@@ -44,7 +44,8 @@ export async function getAnimalsActius(ctx: TenantContext): Promise<AnimalActiu[
        u.id             AS "ubicacioId",
        da.data_entrada  AS "dataEntrada",
        (CURRENT_DATE - a.data_naixement) AS "edatDies",
-       EXISTS (SELECT 1 FROM v_animals_en_supressio s WHERE s.animal_id = a.id) AS "enSupressio"
+       EXISTS (SELECT 1 FROM v_animals_en_supressio s WHERE s.animal_id = a.id) AS "enSupressio",
+       up.pes_kg::double precision AS "ultimPesKg"
      FROM animals a
      LEFT JOIN distribucio_animals da ON da.animal_id = a.id AND da.data_sortida IS NULL
      LEFT JOIN lots l                 ON l.id = da.lot_id
@@ -52,6 +53,9 @@ export async function getAnimalsActius(ctx: TenantContext): Promise<AnimalActiu[
      LEFT JOIN zones_infraestructura z ON z.id = COALESCE(c.zona_id, da.zona_id)
      LEFT JOIN ubicacions u           ON u.id = z.ubicacio_id
      LEFT JOIN races_cataleg r        ON r.id = a.raca_id
+     LEFT JOIN LATERAL (
+       SELECT pes_kg FROM registre_pes rp WHERE rp.animal_id = a.id ORDER BY rp.data DESC, rp.id DESC LIMIT 1
+     ) up ON TRUE
      WHERE a.estat_actiu = TRUE
      ORDER BY a.dib`
   )
@@ -92,7 +96,8 @@ export async function cercarPerDib(
        u.id             AS "ubicacioId",
        da.data_entrada  AS "dataEntrada",
        (CURRENT_DATE - a.data_naixement) AS "edatDies",
-       EXISTS (SELECT 1 FROM v_animals_en_supressio s WHERE s.animal_id = a.id) AS "enSupressio"
+       EXISTS (SELECT 1 FROM v_animals_en_supressio s WHERE s.animal_id = a.id) AS "enSupressio",
+       up.pes_kg::double precision AS "ultimPesKg"
      FROM animals a
      LEFT JOIN distribucio_animals da ON da.animal_id = a.id AND da.data_sortida IS NULL
      LEFT JOIN lots l                 ON l.id = da.lot_id
@@ -100,6 +105,9 @@ export async function cercarPerDib(
      LEFT JOIN zones_infraestructura z ON z.id = COALESCE(c.zona_id, da.zona_id)
      LEFT JOIN ubicacions u           ON u.id = z.ubicacio_id
      LEFT JOIN races_cataleg r        ON r.id = a.raca_id
+     LEFT JOIN LATERAL (
+       SELECT pes_kg FROM registre_pes rp WHERE rp.animal_id = a.id ORDER BY rp.data DESC, rp.id DESC LIMIT 1
+     ) up ON TRUE
      WHERE a.estat_actiu = TRUE AND a.dib ILIKE $1
      ORDER BY a.dib
      LIMIT 50`,

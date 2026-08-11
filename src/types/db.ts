@@ -80,6 +80,8 @@ export type AnimalActiu = {
   edatDies:      number | null
   /** True si l'animal té un tractament actiu amb bloqueig comercial vigent. */
   enSupressio:   boolean
+  /** Darrer pes registrat (registre_pes), null si no n'hi ha cap. Font del "pes d'entrada" prellindat a les sortides Abarrar. */
+  ultimPesKg:    number | null
 }
 
 export type Medicament = {

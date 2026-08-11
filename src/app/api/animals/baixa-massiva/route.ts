@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { TenantContext, Rol } from '@/lib/db/client'
 import { auditLog } from '@/lib/db/client'
-import { comprovarBloquejosComercials, registrarBaixaMassiva } from '@/lib/db/queries/baixes'
+import {
+  comprovarBloquejosComercials,
+  comprovarBloquejosMoviment,
+  registrarBaixaMassiva,
+} from '@/lib/db/queries/baixes'
 import { registrarBaixaMassivaSchema } from '@/lib/validators/baixes'
 
 /**
@@ -51,14 +55,26 @@ export async function POST(request: NextRequest) {
     }
 
     const animalIds = parsed.data.animals.map((a) => a.animalId)
-    const bloquejats = await comprovarBloquejosComercials(ctx, animalIds)
-    if (bloquejats.length > 0) {
-      const llista = bloquejats
+    const bloquejatsComercial = await comprovarBloquejosComercials(ctx, animalIds)
+    if (bloquejatsComercial.length > 0) {
+      const llista = bloquejatsComercial
         .map((b) => `${b.dib} (fins al ${b.dataAlliberament}, ${b.nomMedicament})`)
         .join(', ')
       return NextResponse.json(
         {
-          error: `No es pot vendre cap animal del lot: ${bloquejats.length === 1 ? 'aquest animal té' : 'aquests animals tenen'} bloqueig comercial actiu per període de supressió: ${llista}.`,
+          error: `No es pot vendre cap animal del lot: ${bloquejatsComercial.length === 1 ? 'aquest animal té' : 'aquests animals tenen'} bloqueig comercial actiu per període de supressió: ${llista}.`,
+        },
+        { status: 409 }
+      )
+    }
+    const bloquejatsMoviment = await comprovarBloquejosMoviment(ctx, animalIds)
+    if (bloquejatsMoviment.length > 0) {
+      const llista = bloquejatsMoviment
+        .map((b) => `${b.dib} (fins al ${b.dataFiBloquejaMoviment}, ${b.nomMedicament})`)
+        .join(', ')
+      return NextResponse.json(
+        {
+          error: `No es pot fer sortir cap animal del lot: ${bloquejatsMoviment.length === 1 ? 'aquest animal té' : 'aquests animals tenen'} bloqueig de moviment actiu: ${llista}.`,
         },
         { status: 409 }
       )

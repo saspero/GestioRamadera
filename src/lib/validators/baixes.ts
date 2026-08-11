@@ -97,3 +97,31 @@ export const registrarBaixaMassivaSchema = z.object({
 
 export type FilaBaixaMassiva = z.infer<typeof filaBaixaMassivaSchema>
 export type RegistrarBaixaMassivaInput = z.infer<typeof registrarBaixaMassivaSchema>
+
+/**
+ * Fila d'un animal dins d'una sortida Abarrar massiva: pes d'entrada
+ * (prellindat al client amb el darrer pes registrat de l'animal,
+ * però editable) i pes de sortida, ambdós opcionals — "es pot
+ * completar més tard" (docs/16_modul_moviment_animals.md).
+ */
+export const filaAbarrarMassivaSchema = z.object({
+  animalId: z.number().int().positive(),
+  pesEntradaKg: z.number().positive().optional(),
+  pesSortidaKg: z.number().positive().optional(),
+})
+
+/**
+ * Sortida Abarrar massiva (agost 2026): selecció per lot, granja,
+ * nau o DIB des de Moviment Animals. Llindar i preus per kg
+ * compartits per a tot el grup seleccionat, tots opcionals.
+ */
+export const registrarAbarrarMassivaSchema = z.object({
+  animals: z.array(filaAbarrarMassivaSchema).min(1, 'Cal seleccionar almenys un animal'),
+  dataBaixa: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format AAAA-MM-DD'),
+  preuKgFinsLlindar: z.number().positive().optional(),
+  preuKgMesLlindar: z.number().positive().optional(),
+  llindarKg: z.number().positive().optional(),
+})
+
+export type FilaAbarrarMassiva = z.infer<typeof filaAbarrarMassivaSchema>
+export type RegistrarAbarrarMassivaInput = z.infer<typeof registrarAbarrarMassivaSchema>

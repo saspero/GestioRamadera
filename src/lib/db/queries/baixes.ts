@@ -1,5 +1,9 @@
 import { queryTenant, type TenantContext } from '../client'
-import type { RegistrarBaixaInput, RegistrarBaixaMassivaInput } from '@/lib/validators/baixes'
+import type {
+  RegistrarBaixaInput,
+  RegistrarBaixaMassivaInput,
+  RegistrarAbarrarMassivaInput,
+} from '@/lib/validators/baixes'
 
 /**
  * Comprova si un animal té un bloqueig comercial actiu per període
@@ -358,6 +362,70 @@ export async function registrarBaixaMassiva(
       params.preuKg,
       params.costTransport ?? null,
       params.compradorEscorxador || null,
+      ctx.userId,
+    ]
+  )
+
+  return { nombreDonatsBaixa: rows.length }
+}
+
+/**
+ * Registra la sortida "Abarrar" (contracte de pes guanyat) d'un o
+ * més animals alhora, des de la selecció per lot/granja/nau/DIB de
+ * Moviment Animals — mirall de registrarBaixaMassiva() però per a
+ * motiu 'Abarrar'.
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @param params - Animals (amb el seu pes d'entrada/sortida propis) + llindar/preus compartits
+ * @returns Nombre d'animals amb sortida registrada
+ *
+ * @remarks Tots els camps de pes i preu són opcionals — es poden
+ * completar més tard amb actualitzarDadesAbarrar per a cada animal.
+ * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint,
+ * junt amb els bloquejos comercial i de moviment de cada animal.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path. Tots els
+ * passos (INSERT baixes, UPDATE animals, UPDATE distribucio_animals
+ * per a TOTS els animals) s'executen en una única crida a queryTenant
+ * — una sola transacció BEGIN/COMMIT.
+ */
+export async function registrarAbarrarMassiva(
+  ctx: TenantContext,
+  params: RegistrarAbarrarMassivaInput
+): Promise<{ nombreDonatsBaixa: number }> {
+  const animalIds = params.animals.map((a) => a.animalId)
+  const pesosEntradaKg = params.animals.map((a) => a.pesEntradaKg ?? null)
+  const pesosSortidaKg = params.animals.map((a) => a.pesSortidaKg ?? null)
+
+  const rows = await queryTenant<{ animal_id: number }>(
+    ctx,
+    `WITH dades AS (
+       SELECT * FROM unnest($1::integer[], $2::numeric[], $3::numeric[])
+         AS t(animal_id, pes_entrada_kg, pes_sortida_kg)
+     ),
+     noves_baixes AS (
+       INSERT INTO baixes (
+         animal_id, motiu, data_baixa, pes_entrada_kg, pes_sortida_kg,
+         preu_kg_fins_llindar, preu_kg_mes_llindar, llindar_kg, registrat_per
+       )
+       SELECT animal_id, 'Abarrar', $4, pes_entrada_kg, pes_sortida_kg, $5, $6, COALESCE($7, 100), $8
+       FROM dades
+       RETURNING animal_id
+     ),
+     actualitza_animals AS (
+       UPDATE animals SET estat_actiu = FALSE WHERE id = ANY($1::integer[])
+     )
+     UPDATE distribucio_animals
+     SET data_sortida = $4
+     WHERE animal_id = ANY($1::integer[]) AND data_sortida IS NULL
+     RETURNING animal_id`,
+    [
+      animalIds,
+      pesosEntradaKg,
+      pesosSortidaKg,
+      params.dataBaixa,
+      params.preuKgFinsLlindar ?? null,
+      params.preuKgMesLlindar ?? null,
+      params.llindarKg ?? null,
       ctx.userId,
     ]
   )

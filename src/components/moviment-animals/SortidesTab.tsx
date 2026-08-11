@@ -1,12 +1,17 @@
 'use client'
 
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { ArrowRightLeft } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { X } from 'lucide-react'
 import { CercadorRapid } from '@/components/shared/CercadorRapid'
 import { ModalRegistrarSortida } from '@/components/moviment-animals/ModalRegistrarSortida'
 import { queryKeys } from '@/lib/query/queryKeys'
+import { toastExit, toastError } from '@/lib/toast/toastHelpers'
 import type { AnimalActiu } from '@/types/db'
+import type { FiltresAnimals } from '@/types/animals-extra'
+
+type TipusSortida = 'Baixa' | 'Escorxador' | 'Abarrar'
+type ModeSeleccio = 'lot' | 'granja' | 'nau' | 'dib'
 
 type SortidaAbarrarPendent = {
   animalId: number
@@ -19,31 +24,58 @@ type SortidaAbarrarPendent = {
   llindarKg: number
 }
 
+type FilaEscorxador = { pesViuKg: string; pesCanalKg: string }
+type FilaAbarrar = { pesEntradaKg: string; pesSortidaKg: string }
+
 /**
- * Pestanya "Sortides" de Moviment Animals: cerca un animal per DIB i
- * registra la seva sortida (Baixa/Escorxador/Abarrar), i llista les
- * sortides d'Abarrar pendents de completar (pes de sortida i/o preus
- * encara no informats).
+ * Pestanya "Sortides" de Moviment Animals: primer es tria el tipus
+ * de sortida (Baixa/Escorxador/Abarrar), i per a Escorxador i Abarrar
+ * es pot seleccionar tot un lot, una granja o una nau senceres, o bé
+ * anar afegint animals un a un pel DIB — totes les opcions es poden
+ * combinar (triar un lot i després afegir-hi o treure'n animals
+ * individualment). Baixa (mort) es manté individual, DIB a DIB, ja
+ * que les morts es registren a mesura que es detecten, no en lot
+ * (decisió confirmada amb l'usuari, docs/16_modul_moviment_animals.md).
  *
- * @remarks Visible només per a Admin/Veterinari — gating fet al pare
- * (src/app/(app)/moviment-animals/page.tsx), com ja fa el mòdul Animals.
- * @remarks Reutilitza el mateix endpoint que la baixa individual del
- * mòdul Animals (POST /api/animals/[id]/baixa) via ModalRegistrarSortida
- * — duplicació d'accés, no de lògica (decisió confirmada amb l'usuari).
+ * @remarks Visible només per a Admin/Veterinari — gating fet al pare.
+ * @remarks Abarrar: el pes d'entrada de cada animal es prellindat amb
+ * el darrer pes registrat (AnimalActiu.ultimPesKg) — decisió
+ * confirmada amb l'usuari ("el pes entrada ha d'agafar el que ja
+ * tenim registrat") — però queda editable per si cal corregir-lo.
  */
 export function SortidesTab() {
+  const [tipus, setTipus] = useState<TipusSortida>('Escorxador')
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2">
+        {(['Baixa', 'Escorxador', 'Abarrar'] as TipusSortida[]).map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => setTipus(t)}
+            className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium ${tipus === t ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {tipus === 'Baixa' ? <SortidaBaixaIndividual /> : <SortidaMassivaForm tipus={tipus} />}
+
+      <SortidesAbarrarPendents />
+    </div>
+  )
+}
+
+/** Baixa (mort): flux individual, cerca pel DIB i un únic animal a la vegada. */
+function SortidaBaixaIndividual() {
   const [cerca, setCerca] = useState('')
   const [animalSeleccionat, setAnimalSeleccionat] = useState<AnimalActiu | null>(null)
-  const [sortidaACompletar, setSortidaACompletar] = useState<SortidaAbarrarPendent | null>(null)
 
   const { data: animals = [] } = useQuery<AnimalActiu[]>({
     queryKey: queryKeys.animals.llistat(''),
     queryFn: () => fetch('/api/animals').then((res) => res.json()).then((j) => j.animals ?? []),
-  })
-
-  const { data: sortidesPendents = [] } = useQuery<SortidaAbarrarPendent[]>({
-    queryKey: queryKeys.animals.sortidesPendents,
-    queryFn: () => fetch('/api/animals/sortides-pendents').then((res) => res.json()).then((j) => j.sortides ?? []),
   })
 
   const cercaNormalitzada = cerca.trim().toLowerCase()
@@ -53,61 +85,31 @@ export function SortidesTab() {
       : []
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
-        <h2 className="text-sm font-semibold text-gray-900">Registrar una sortida</h2>
-        <CercadorRapid valor={cerca} onChange={setCerca} placeholder="Cerca l'animal pel DIB..." />
+    <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
+      <h2 className="text-sm font-semibold text-gray-900">Donar de baixa un animal</h2>
+      <CercadorRapid valor={cerca} onChange={setCerca} placeholder="Cerca l'animal pel DIB..." />
 
-        {resultats.length > 0 && (
-          <div className="border border-gray-200 rounded-lg divide-y divide-gray-100 overflow-hidden">
-            {resultats.map((animal) => (
-              <button
-                key={animal.id}
-                type="button"
-                onClick={() => {
-                  setAnimalSeleccionat(animal)
-                  setCerca('')
-                }}
-                className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-gray-50"
-              >
-                <div>
-                  <p className="font-medium text-gray-900">{animal.dib}</p>
-                  <p className="text-xs text-gray-500">{animal.codiCort ?? animal.nomZona ?? 'Sense assignar'}</p>
-                </div>
-                <ArrowRightLeft size={16} className="text-gray-300" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        )}
-
-        {cercaNormalitzada.length > 0 && resultats.length === 0 && (
-          <p className="text-sm text-gray-400">Cap animal trobat amb aquest DIB.</p>
-        )}
-      </div>
-
-      {sortidesPendents.length > 0 && (
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
-          <h2 className="text-sm font-semibold text-gray-900 mb-2">
-            Sortides d&apos;Abarrar pendents de completar ({sortidesPendents.length})
-          </h2>
-          <ul className="divide-y divide-gray-100">
-            {sortidesPendents.map((s) => (
-              <li key={s.animalId} className="flex items-center justify-between py-2 text-sm">
-                <div>
-                  <p className="font-medium text-gray-900">{s.dib}</p>
-                  <p className="text-xs text-gray-500">Sortida: {s.dataBaixa}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSortidaACompletar(s)}
-                  className="text-sm text-primary-600 hover:text-primary-700 font-medium"
-                >
-                  Completar dades
-                </button>
-              </li>
-            ))}
-          </ul>
+      {resultats.length > 0 && (
+        <div className="border border-gray-200 rounded-lg divide-y divide-gray-100 overflow-hidden">
+          {resultats.map((animal) => (
+            <button
+              key={animal.id}
+              type="button"
+              onClick={() => {
+                setAnimalSeleccionat(animal)
+                setCerca('')
+              }}
+              className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-gray-50"
+            >
+              <p className="font-medium text-gray-900">{animal.dib}</p>
+              <p className="text-xs text-gray-500">{animal.codiCort ?? animal.nomZona ?? 'Sense assignar'}</p>
+            </button>
+          ))}
         </div>
+      )}
+
+      {cercaNormalitzada.length > 0 && resultats.length === 0 && (
+        <p className="text-sm text-gray-400">Cap animal trobat amb aquest DIB.</p>
       )}
 
       {animalSeleccionat && (
@@ -118,6 +120,503 @@ export function SortidesTab() {
           onCompletat={() => setAnimalSeleccionat(null)}
         />
       )}
+    </div>
+  )
+}
+
+/** Escorxador / Abarrar: selecció per lot, granja, nau o DIB, amb formulari massiu inline. */
+function SortidaMassivaForm({ tipus }: { tipus: 'Escorxador' | 'Abarrar' }) {
+  const queryClient = useQueryClient()
+  const [mode, setMode] = useState<ModeSeleccio>('lot')
+  const [grupId, setGrupId] = useState<number | ''>('')
+  const [cercaDib, setCercaDib] = useState('')
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [dataBaixa, setDataBaixa] = useState(new Date().toISOString().slice(0, 10))
+
+  const [filesEscorxador, setFilesEscorxador] = useState<Record<number, FilaEscorxador>>({})
+  const [filesAbarrar, setFilesAbarrar] = useState<Record<number, FilaAbarrar>>({})
+
+  const [preuKg, setPreuKg] = useState('')
+  const [costTransport, setCostTransport] = useState('')
+  const [compradorEscorxador, setCompradorEscorxador] = useState('')
+  const [llindarKg, setLlindarKg] = useState('100')
+  const [preuKgFinsLlindar, setPreuKgFinsLlindar] = useState('')
+  const [preuKgMesLlindar, setPreuKgMesLlindar] = useState('')
+
+  const { data: animals = [] } = useQuery<AnimalActiu[]>({
+    queryKey: queryKeys.animals.llistat(''),
+    queryFn: () => fetch('/api/animals').then((res) => res.json()).then((j) => j.animals ?? []),
+  })
+  const { data: filtres = { ubicacions: [], zones: [], corts: [], lots: [] } } = useQuery<FiltresAnimals>({
+    queryKey: queryKeys.animals.filtres,
+    queryFn: () => fetch('/api/animals/filtres').then((res) => res.json()),
+  })
+
+  const animalsPerId = useMemo(() => new Map(animals.map((a) => [a.id, a])), [animals])
+
+  function afegirAnimals(ids: number[]) {
+    setSelectedIds((prev) => Array.from(new Set([...prev, ...ids])))
+    if (tipus === 'Abarrar') {
+      setFilesAbarrar((prev) => {
+        const nou = { ...prev }
+        for (const id of ids) {
+          if (!nou[id]) {
+            const pesRegistrat = animalsPerId.get(id)?.ultimPesKg
+            nou[id] = { pesEntradaKg: pesRegistrat != null ? String(pesRegistrat) : '', pesSortidaKg: '' }
+          }
+        }
+        return nou
+      })
+    } else {
+      setFilesEscorxador((prev) => {
+        const nou = { ...prev }
+        for (const id of ids) {
+          if (!nou[id]) nou[id] = { pesViuKg: '', pesCanalKg: '' }
+        }
+        return nou
+      })
+    }
+  }
+
+  function treureAnimal(id: number) {
+    setSelectedIds((prev) => prev.filter((x) => x !== id))
+  }
+
+  function handleGrupChange(camp: 'lotId' | 'ubicacioId' | 'zonaId', value: string) {
+    const id = value ? Number(value) : ''
+    setGrupId(id)
+    if (id === '') return
+    const ids = animals.filter((a) => a[camp] === id).map((a) => a.id)
+    afegirAnimals(ids)
+  }
+
+  const cercaNormalitzada = cercaDib.trim().toLowerCase()
+  const resultatsDib =
+    cercaNormalitzada.length > 0
+      ? animals
+          .filter((a) => a.dib.toLowerCase().includes(cercaNormalitzada) && !selectedIds.includes(a.id))
+          .slice(0, 8)
+      : []
+
+  const animalsSeleccionats = selectedIds
+    .map((id) => animalsPerId.get(id))
+    .filter((a): a is AnimalActiu => !!a)
+    .sort((a, b) => a.dib.localeCompare(b.dib))
+
+  const potConfirmar =
+    selectedIds.length > 0 &&
+    dataBaixa.trim() !== '' &&
+    (tipus === 'Escorxador'
+      ? preuKg.trim() !== '' && selectedIds.every((id) => filesEscorxador[id]?.pesViuKg.trim())
+      : true)
+
+  const mutacio = useMutation({
+    mutationFn: async () => {
+      if (tipus === 'Escorxador') {
+        const res = await fetch('/api/animals/baixa-massiva', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            dataBaixa,
+            preuKg: Number(preuKg),
+            costTransport: costTransport.trim() ? Number(costTransport) : undefined,
+            compradorEscorxador: compradorEscorxador.trim() || undefined,
+            animals: selectedIds.map((id) => ({
+              animalId: id,
+              pesViuKg: Number(filesEscorxador[id]?.pesViuKg),
+              pesCanalKg: filesEscorxador[id]?.pesCanalKg.trim()
+                ? Number(filesEscorxador[id].pesCanalKg)
+                : undefined,
+            })),
+          }),
+        })
+        const json = await res.json()
+        if (!res.ok) throw new Error(json.error ?? 'Error en registrar les sortides')
+        return json
+      }
+
+      const res = await fetch('/api/animals/abarrar-massiva', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dataBaixa,
+          preuKgFinsLlindar: preuKgFinsLlindar.trim() ? Number(preuKgFinsLlindar) : undefined,
+          preuKgMesLlindar: preuKgMesLlindar.trim() ? Number(preuKgMesLlindar) : undefined,
+          llindarKg: llindarKg.trim() ? Number(llindarKg) : undefined,
+          animals: selectedIds.map((id) => ({
+            animalId: id,
+            pesEntradaKg: filesAbarrar[id]?.pesEntradaKg.trim()
+              ? Number(filesAbarrar[id].pesEntradaKg)
+              : undefined,
+            pesSortidaKg: filesAbarrar[id]?.pesSortidaKg.trim()
+              ? Number(filesAbarrar[id].pesSortidaKg)
+              : undefined,
+          })),
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error ?? 'Error en registrar les sortides')
+      return json
+    },
+    onSuccess: (json: { nombreDonatsBaixa: number }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.animals.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.animals.sortidesPendents })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lots.all })
+      toastExit(
+        `${json.nombreDonatsBaixa} sortida${json.nombreDonatsBaixa === 1 ? '' : 's'} registrada${json.nombreDonatsBaixa === 1 ? '' : 's'}`
+      )
+      setSelectedIds([])
+      setFilesEscorxador({})
+      setFilesAbarrar({})
+      setGrupId('')
+    },
+    onError: (err) => toastError(err, 'Error en registrar les sortides'),
+  })
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
+        <h2 className="text-sm font-semibold text-gray-900">Seleccionar animals</h2>
+        <div className="flex gap-2 flex-wrap">
+          {(
+            [
+              { id: 'lot', label: 'Per lot' },
+              { id: 'granja', label: 'Per granja' },
+              { id: 'nau', label: 'Per nau' },
+              { id: 'dib', label: 'Per DIB' },
+            ] as { id: ModeSeleccio; label: string }[]
+          ).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => {
+                setMode(m.id)
+                setGrupId('')
+              }}
+              className={`px-3 py-2 rounded-lg text-sm font-medium ${mode === m.id ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        {mode === 'lot' && (
+          <select
+            value={grupId}
+            onChange={(e) => handleGrupChange('lotId', e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+          >
+            <option value="">Selecciona un lot</option>
+            {filtres.lots.map((l) => (
+              <option key={l.id} value={l.id}>{l.nom}</option>
+            ))}
+          </select>
+        )}
+
+        {mode === 'granja' && (
+          <select
+            value={grupId}
+            onChange={(e) => handleGrupChange('ubicacioId', e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+          >
+            <option value="">Selecciona una granja</option>
+            {filtres.ubicacions.map((u) => (
+              <option key={u.id} value={u.id}>{u.nom}</option>
+            ))}
+          </select>
+        )}
+
+        {mode === 'nau' && (
+          <select
+            value={grupId}
+            onChange={(e) => handleGrupChange('zonaId', e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+          >
+            <option value="">Selecciona una nau</option>
+            {filtres.zones.map((z) => (
+              <option key={z.id} value={z.id}>{z.nom}</option>
+            ))}
+          </select>
+        )}
+
+        {mode === 'dib' && (
+          <div className="space-y-2">
+            <CercadorRapid valor={cercaDib} onChange={setCercaDib} placeholder="Cerca pel DIB per afegir-lo..." />
+            {resultatsDib.length > 0 && (
+              <div className="border border-gray-200 rounded-lg divide-y divide-gray-100 overflow-hidden">
+                {resultatsDib.map((animal) => (
+                  <button
+                    key={animal.id}
+                    type="button"
+                    onClick={() => {
+                      afegirAnimals([animal.id])
+                      setCercaDib('')
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-gray-50"
+                  >
+                    <p className="font-medium text-gray-900">{animal.dib}</p>
+                    <p className="text-xs text-gray-500">{animal.codiCort ?? animal.nomZona ?? 'Sense assignar'}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {animalsSeleccionats.length > 0 && (
+        <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
+          <h2 className="text-sm font-semibold text-gray-900">
+            Animals seleccionats ({animalsSeleccionats.length})
+          </h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-gray-500 border-b border-gray-100">
+                  <th className="py-1.5 pr-2">DIB</th>
+                  {tipus === 'Escorxador' ? (
+                    <>
+                      <th className="py-1.5 pr-2">Pes viu (kg) *</th>
+                      <th className="py-1.5 pr-2">Pes canal (kg)</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="py-1.5 pr-2">Pes entrada (kg)</th>
+                      <th className="py-1.5 pr-2">Pes sortida (kg)</th>
+                    </>
+                  )}
+                  <th className="py-1.5 w-8" />
+                </tr>
+              </thead>
+              <tbody>
+                {animalsSeleccionats.map((animal) => (
+                  <tr key={animal.id} className="border-t border-gray-50">
+                    <td className="py-1.5 pr-2 font-medium text-gray-900">{animal.dib}</td>
+                    {tipus === 'Escorxador' ? (
+                      <>
+                        <td className="py-1.5 pr-2">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={filesEscorxador[animal.id]?.pesViuKg ?? ''}
+                            onChange={(e) =>
+                              setFilesEscorxador((prev) => ({
+                                ...prev,
+                                [animal.id]: { ...prev[animal.id], pesViuKg: e.target.value, pesCanalKg: prev[animal.id]?.pesCanalKg ?? '' },
+                              }))
+                            }
+                            className="w-24 px-2 py-1 border border-gray-300 rounded-md"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={filesEscorxador[animal.id]?.pesCanalKg ?? ''}
+                            onChange={(e) =>
+                              setFilesEscorxador((prev) => ({
+                                ...prev,
+                                [animal.id]: { ...prev[animal.id], pesCanalKg: e.target.value, pesViuKg: prev[animal.id]?.pesViuKg ?? '' },
+                              }))
+                            }
+                            className="w-24 px-2 py-1 border border-gray-300 rounded-md"
+                          />
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="py-1.5 pr-2">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={filesAbarrar[animal.id]?.pesEntradaKg ?? ''}
+                            onChange={(e) =>
+                              setFilesAbarrar((prev) => ({
+                                ...prev,
+                                [animal.id]: { ...prev[animal.id], pesEntradaKg: e.target.value, pesSortidaKg: prev[animal.id]?.pesSortidaKg ?? '' },
+                              }))
+                            }
+                            className="w-24 px-2 py-1 border border-gray-300 rounded-md"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={filesAbarrar[animal.id]?.pesSortidaKg ?? ''}
+                            onChange={(e) =>
+                              setFilesAbarrar((prev) => ({
+                                ...prev,
+                                [animal.id]: { ...prev[animal.id], pesSortidaKg: e.target.value, pesEntradaKg: prev[animal.id]?.pesEntradaKg ?? '' },
+                              }))
+                            }
+                            placeholder="Opcional"
+                            className="w-24 px-2 py-1 border border-gray-300 rounded-md"
+                          />
+                        </td>
+                      </>
+                    )}
+                    <td className="py-1.5">
+                      <button
+                        type="button"
+                        onClick={() => treureAnimal(animal.id)}
+                        className="text-gray-400 hover:text-red-600"
+                        aria-label={`Treure ${animal.dib}`}
+                      >
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {tipus === 'Abarrar' && (
+            <p className="text-xs text-gray-400">
+              El pes d&apos;entrada es prellindat amb el darrer pes registrat de cada animal — es pot corregir. Tots els camps de pes i preu són opcionals, es poden completar més tard.
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
+        <h2 className="text-sm font-semibold text-gray-900">Dades de la sortida</h2>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Data de sortida *</label>
+          <input
+            type="date"
+            value={dataBaixa}
+            onChange={(e) => setDataBaixa(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+          />
+        </div>
+
+        {tipus === 'Escorxador' ? (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Preu per kg (€) *</label>
+              <input
+                type="number"
+                step="0.01"
+                value={preuKg}
+                onChange={(e) => setPreuKg(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Cost de transport (€)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={costTransport}
+                onChange={(e) => setCostTransport(e.target.value)}
+                placeholder="Opcional"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Comprador / Escorxador</label>
+              <input
+                type="text"
+                value={compradorEscorxador}
+                onChange={(e) => setCompradorEscorxador(e.target.value)}
+                placeholder="Opcional"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Llindar (kg)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={llindarKg}
+                onChange={(e) => setLlindarKg(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Preu/kg fins llindar (€)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={preuKgFinsLlindar}
+                onChange={(e) => setPreuKgFinsLlindar(e.target.value)}
+                placeholder="Opcional"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Preu/kg per sobre (€)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={preuKgMesLlindar}
+                onChange={(e) => setPreuKgMesLlindar(e.target.value)}
+                placeholder="Opcional"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+              />
+            </div>
+          </div>
+        )}
+
+        {mutacio.isError && (
+          <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-md px-3 py-2">
+            {mutacio.error instanceof Error ? mutacio.error.message : 'Error desconegut'}
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={() => mutacio.mutate()}
+          disabled={!potConfirmar || mutacio.isPending}
+          className="w-full px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-medium
+                     rounded-lg min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {mutacio.isPending
+            ? 'Registrant...'
+            : `Registrar sortida${selectedIds.length === 1 ? '' : 's'} (${selectedIds.length})`}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Llista de sortides d'Abarrar pendents de completar, amb accés al mateix modal individual en mode "completar dades". */
+function SortidesAbarrarPendents() {
+  const [sortidaACompletar, setSortidaACompletar] = useState<SortidaAbarrarPendent | null>(null)
+
+  const { data: sortidesPendents = [] } = useQuery<SortidaAbarrarPendent[]>({
+    queryKey: queryKeys.animals.sortidesPendents,
+    queryFn: () => fetch('/api/animals/sortides-pendents').then((res) => res.json()).then((j) => j.sortides ?? []),
+  })
+
+  if (sortidesPendents.length === 0) return null
+
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-4">
+      <h2 className="text-sm font-semibold text-gray-900 mb-2">
+        Sortides d&apos;Abarrar pendents de completar ({sortidesPendents.length})
+      </h2>
+      <ul className="divide-y divide-gray-100">
+        {sortidesPendents.map((s) => (
+          <li key={s.animalId} className="flex items-center justify-between py-2 text-sm">
+            <div>
+              <p className="font-medium text-gray-900">{s.dib}</p>
+              <p className="text-xs text-gray-500">Sortida: {s.dataBaixa}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSortidaACompletar(s)}
+              className="text-sm text-primary-600 hover:text-primary-700 font-medium"
+            >
+              Completar dades
+            </button>
+          </li>
+        ))}
+      </ul>
 
       {sortidaACompletar && (
         <ModalRegistrarSortida
