@@ -9,6 +9,8 @@ export type UsuariTenant = {
   actiu: boolean
   darrerAcces: string | null
   creatEl: string
+  /** Minuts d'inactivitat abans de desconnectar aquest usuari. NULL = hereta el valor general del tenant. */
+  timeoutInactivitatMinuts: number | null
 }
 
 /** Raça del catàleg, distingint les globals (protegides) de les pròpies del tenant. */
@@ -22,4 +24,6 @@ export type RacaCataleg = {
 export type ConfiguracioGeneral = {
   estocMinimDefaultKg: number
   estocMinimDefaultTones: number
+  /** Minuts d'inactivitat abans de desconnectar automàticament un usuari, per defecte. 0 = desactivat. */
+  timeoutInactivitatMinuts: number
 }

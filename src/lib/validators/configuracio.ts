@@ -11,6 +11,8 @@ export const actualitzarUsuariSchema = z.object({
   nom: z.string().trim().min(1, 'El nom és obligatori').max(255),
   rol: z.enum(['Admin', 'Veterinari', 'Treballador']),
   actiu: z.boolean(),
+  /** Minuts d'inactivitat abans de desconnectar aquest usuari. Null = hereta el valor general del tenant. */
+  timeoutInactivitatMinuts: z.number().int().nonnegative({ message: 'No pot ser negatiu' }).nullable(),
 })
 
 export const canviarContrasenyaSchema = z.object({
@@ -24,6 +26,8 @@ export const crearRacaSchema = z.object({
 export const actualitzarConfiguracioGeneralSchema = z.object({
   estocMinimDefaultKg: z.number().nonnegative({ message: 'No pot ser negatiu' }),
   estocMinimDefaultTones: z.number().nonnegative({ message: 'No pot ser negatiu' }),
+  /** Minuts d'inactivitat abans de desconnectar automàticament un usuari, per defecte. 0 = desactivat. */
+  timeoutInactivitatMinuts: z.number().int().nonnegative({ message: 'No pot ser negatiu' }),
 })
 
 export type CrearUsuariInput = z.infer<typeof crearUsuariSchema>

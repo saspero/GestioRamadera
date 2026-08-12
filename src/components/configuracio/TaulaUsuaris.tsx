@@ -46,14 +46,15 @@ export function TaulaUsuaris({
             <th className="px-4 py-2 font-medium">Rol</th>
             <th className="px-4 py-2 font-medium">Estat</th>
             <th className="px-4 py-2 font-medium">Darrer accés</th>
+            <th className="px-4 py-2 font-medium">Timeout inactivitat</th>
             <th className="px-4 py-2 font-medium"></th>
           </tr>
         </thead>
         <tbody>
           {carregant ? (
-            <tr><td colSpan={6} className="px-4 py-6 text-center text-gray-500">Carregant...</td></tr>
+            <tr><td colSpan={7} className="px-4 py-6 text-center text-gray-500">Carregant...</td></tr>
           ) : usuaris.length === 0 ? (
-            <tr><td colSpan={6} className="px-4 py-6 text-center text-gray-500">Cap usuari donat d&apos;alta.</td></tr>
+            <tr><td colSpan={7} className="px-4 py-6 text-center text-gray-500">Cap usuari donat d&apos;alta.</td></tr>
           ) : (
             usuaris.map((u) => (
               <tr key={u.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
@@ -76,6 +77,13 @@ export function TaulaUsuaris({
                 </td>
                 <td className="px-4 py-2.5 text-gray-700">
                   {u.darrerAcces ? formatDate(u.darrerAcces) : '—'}
+                </td>
+                <td className="px-4 py-2.5 text-gray-700">
+                  {u.timeoutInactivitatMinuts === null
+                    ? 'Hereta el general'
+                    : u.timeoutInactivitatMinuts === 0
+                      ? 'Desactivat'
+                      : `${u.timeoutInactivitatMinuts} min`}
                 </td>
                 <td className="px-4 py-2.5">
                   <div className="flex gap-1">

@@ -18,8 +18,9 @@ type ModalEditarUsuariProps = {
 }
 
 /**
- * Modal d'edició d'un usuari existent: nom, rol i estat actiu.
- * El canvi de contrasenya és una acció separada (ModalCanviarContrasenya).
+ * Modal d'edició d'un usuari existent: nom, rol, estat actiu i el seu
+ * timeout d'inactivitat propi (opcional). El canvi de contrasenya és
+ * una acció separada (ModalCanviarContrasenya).
  *
  * @param props.usuari - Usuari a editar
  * @param props.esUnMateix - Si true, es desactiven els controls que
@@ -31,6 +32,9 @@ type ModalEditarUsuariProps = {
  * @remarks L'endpoint torna a validar la protecció d'autobloqueig
  * igualment — aquesta comprovació al client és només per estalviar
  * un viatge d'anada i tornada innecessari.
+ * @remarks Timeout d'inactivitat: camp buit ↔ `null` (hereta el
+ * general del tenant, configurat a FormConfiguracioGeneral.tsx),
+ * número ↔ valor propi (pot ser més curt o més llarg que el general).
  * @remarks Control d'accés: Admin únicament.
  */
 export function ModalEditarUsuari({ usuari, esUnMateix, onTancar, onDesat }: ModalEditarUsuariProps) {
@@ -38,6 +42,9 @@ export function ModalEditarUsuari({ usuari, esUnMateix, onTancar, onDesat }: Mod
   const [nom, setNom] = useState(usuari.nom)
   const [rol, setRol] = useState<Rol>(usuari.rol)
   const [actiu, setActiu] = useState(usuari.actiu)
+  const [timeoutInactivitatMinuts, setTimeoutInactivitatMinuts] = useState(
+    usuari.timeoutInactivitatMinuts != null ? String(usuari.timeoutInactivitatMinuts) : ''
+  )
 
   const potConfirmar = nom.trim() !== ''
 
@@ -46,7 +53,12 @@ export function ModalEditarUsuari({ usuari, esUnMateix, onTancar, onDesat }: Mod
       const res = await fetch(`/api/configuracio/usuaris/${usuari.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nom: nom.trim(), rol, actiu }),
+        body: JSON.stringify({
+          nom: nom.trim(),
+          rol,
+          actiu,
+          timeoutInactivitatMinuts: timeoutInactivitatMinuts.trim() === '' ? null : Number(timeoutInactivitatMinuts),
+        }),
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? 'Error en desar l\'usuari')
@@ -121,6 +133,25 @@ export function ModalEditarUsuari({ usuari, esUnMateix, onTancar, onDesat }: Mod
             <span className="text-xs text-gray-400">(no et pots desactivar a tu mateix)</span>
           )}
         </label>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Timeout d&apos;inactivitat (minuts)
+          </label>
+          <input
+            type="number"
+            step="1"
+            min="0"
+            value={timeoutInactivitatMinuts}
+            onChange={(e) => setTimeoutInactivitatMinuts(e.target.value)}
+            placeholder="Per defecte: hereta el general"
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+            disabled={mutacio.isPending}
+          />
+          <p className="text-xs text-gray-400 mt-1">
+            Buit = hereta el valor general. 0 = desactivat per a aquest usuari.
+          </p>
+        </div>
 
         {mutacio.isError && (
           <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-md px-3 py-2">

@@ -8,16 +8,22 @@ import type { ConfiguracioGeneral } from '@/types/configuracio'
 
 /**
  * Formulari inline (no modal) de la Configuració General del tenant:
- * llindars d'estoc per defecte en kg i tones.
+ * llindars d'estoc per defecte en kg i tones, i el timeout
+ * d'inactivitat de sessió per defecte.
  *
- * @returns Targeta amb els dos camps i un botó de desar
+ * @returns Targeta amb els camps i un botó de desar
  *
  * @remarks Es fa servir un formulari inline en comptes d'un modal
  * perquè és una única fitxa de configuració que no té sentit "obrir
  * i tancar" — l'usuari hi arriba directament des de la pestanya.
- * @remarks Aquests valors s'apliquen com a fallback a qualsevol
+ * @remarks Llindars d'estoc: s'apliquen com a fallback a qualsevol
  * sitja/magatzem que no tingui un llindar específic propi
  * (docs/09_modul_logistica_farratges.md, secció 3.1).
+ * @remarks Timeout d'inactivitat: valor per defecte del tenant —
+ * cada usuari el pot sobreescriure des de la seva fitxa
+ * (ModalEditarUsuari.tsx). 0 = desactivat. Consumit per
+ * useInactivityLogout (src/hooks/useInactivityLogout.ts) via
+ * getTimeoutInactivitatEfectiu al layout arrel.
  * @remarks Control d'accés: es munta des de la pàgina de
  * Configuració, ja protegida per a Admin.
  */
@@ -31,11 +37,13 @@ export function FormConfiguracioGeneral() {
 
   const [estocMinimDefaultKg, setEstocMinimDefaultKg] = useState('')
   const [estocMinimDefaultTones, setEstocMinimDefaultTones] = useState('')
+  const [timeoutInactivitatMinuts, setTimeoutInactivitatMinuts] = useState('')
 
   useEffect(() => {
     if (data) {
       setEstocMinimDefaultKg(String(data.estocMinimDefaultKg))
       setEstocMinimDefaultTones(String(data.estocMinimDefaultTones))
+      setTimeoutInactivitatMinuts(String(data.timeoutInactivitatMinuts))
     }
   }, [data])
 
@@ -47,6 +55,7 @@ export function FormConfiguracioGeneral() {
         body: JSON.stringify({
           estocMinimDefaultKg: Number(estocMinimDefaultKg),
           estocMinimDefaultTones: Number(estocMinimDefaultTones),
+          timeoutInactivitatMinuts: Number(timeoutInactivitatMinuts),
         }),
       })
       const json = await res.json()
@@ -104,6 +113,28 @@ export function FormConfiguracioGeneral() {
             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
             disabled={mutacio.isPending}
           />
+        </div>
+
+        <div className="border-t border-gray-100 pt-4">
+          <h3 className="text-sm font-semibold text-gray-900 mb-1">Sessió</h3>
+          <p className="text-xs text-gray-400 mb-3">
+            Cada usuari es pot sobreescriure el seu propi valor des de la seva fitxa.
+          </p>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Timeout d&apos;inactivitat per defecte (minuts)
+          </label>
+          <input
+            type="number"
+            step="1"
+            min="0"
+            value={timeoutInactivitatMinuts}
+            onChange={(e) => setTimeoutInactivitatMinuts(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+            disabled={mutacio.isPending}
+          />
+          <p className="text-xs text-gray-400 mt-1">
+            Desconnecta un usuari inactiu automàticament. 0 = desactivat.
+          </p>
         </div>
 
         {mutacio.isError && (

@@ -1,12 +1,32 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 
 type EstatEnviament = 'idle' | 'enviant' | 'error'
 
+const MISSATGES_MOTIU: Record<string, string> = {
+  inactivitat: 'T\'hem desconnectat per inactivitat.',
+  sessio_expirada: 'La sessió ha caducat. Torna a iniciar sessió.',
+}
+
+/**
+ * Pàgina de login, embolicada en Suspense perquè useSearchParams()
+ * (llegit a LoginForm per mostrar l'avís de ?motiu=) ho requereix a
+ * l'App Router.
+ */
 export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
+  )
+}
+
+function LoginForm() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const missatgeMotiu = MISSATGES_MOTIU[searchParams.get('motiu') ?? '']
   const [email, setEmail]       = useState('')
   const [password, setPassword] = useState('')
   const [estat, setEstat]       = useState<EstatEnviament>('idle')
@@ -52,6 +72,12 @@ export default function LoginPage() {
         <p className="text-gray-500 text-sm mb-6">
           Inicia sessió per continuar
         </p>
+
+        {missatgeMotiu && (
+          <p className="text-sm text-amber-700 bg-amber-50 rounded-md px-3 py-2 mb-4">
+            {missatgeMotiu}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

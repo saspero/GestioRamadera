@@ -19,8 +19,9 @@ import type { Rol } from '@/types/db'
 export async function getUsuaris(tenantId: number): Promise<UsuariTenant[]> {
   return queryPublic<UsuariTenant>(
     `SELECT id, nom, email, rol, actiu,
-            darrer_acces AS "darrerAcces",
-            creat_el     AS "creatEl"
+            darrer_acces               AS "darrerAcces",
+            creat_el                   AS "creatEl",
+            timeout_inactivitat_minuts AS "timeoutInactivitatMinuts"
      FROM public.users
      WHERE tenant_id = $1
      ORDER BY nom`,
@@ -73,13 +74,13 @@ export async function crearUsuari(
 export async function actualitzarUsuari(
   tenantId: number,
   id: number,
-  params: { nom: string; rol: Rol; actiu: boolean }
+  params: { nom: string; rol: Rol; actiu: boolean; timeoutInactivitatMinuts: number | null }
 ): Promise<void> {
   await queryPublic(
     `UPDATE public.users
-     SET nom = $1, rol = $2, actiu = $3
-     WHERE id = $4 AND tenant_id = $5`,
-    [params.nom, params.rol, params.actiu, id, tenantId]
+     SET nom = $1, rol = $2, actiu = $3, timeout_inactivitat_minuts = $4
+     WHERE id = $5 AND tenant_id = $6`,
+    [params.nom, params.rol, params.actiu, params.timeoutInactivitatMinuts, id, tenantId]
   )
 }
 
@@ -150,16 +151,22 @@ export async function eliminarRacaCustom(ctx: TenantContext, id: number): Promis
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
 export async function getConfiguracioGeneral(ctx: TenantContext): Promise<ConfiguracioGeneral> {
-  const rows = await queryTenant<{ estocMinimDefaultKg: string; estocMinimDefaultTones: string }>(
+  const rows = await queryTenant<{
+    estocMinimDefaultKg: string
+    estocMinimDefaultTones: string
+    timeoutInactivitatMinuts: number
+  }>(
     ctx,
-    `SELECT estoc_minim_default_kg    AS "estocMinimDefaultKg",
-            estoc_minim_default_tones AS "estocMinimDefaultTones"
+    `SELECT estoc_minim_default_kg     AS "estocMinimDefaultKg",
+            estoc_minim_default_tones  AS "estocMinimDefaultTones",
+            timeout_inactivitat_minuts AS "timeoutInactivitatMinuts"
      FROM configuracio_general
      WHERE id = 1`
   )
   return {
     estocMinimDefaultKg: Number(rows[0].estocMinimDefaultKg),
     estocMinimDefaultTones: Number(rows[0].estocMinimDefaultTones),
+    timeoutInactivitatMinuts: rows[0].timeoutInactivitatMinuts,
   }
 }
 
@@ -174,15 +181,42 @@ export async function getConfiguracioGeneral(ctx: TenantContext): Promise<Config
  */
 export async function actualitzarConfiguracioGeneral(
   ctx: TenantContext,
-  params: { estocMinimDefaultKg: number; estocMinimDefaultTones: number }
+  params: { estocMinimDefaultKg: number; estocMinimDefaultTones: number; timeoutInactivitatMinuts: number }
 ): Promise<void> {
   await queryTenant(
     ctx,
     `UPDATE configuracio_general
-     SET estoc_minim_default_kg = $1, estoc_minim_default_tones = $2
+     SET estoc_minim_default_kg = $1, estoc_minim_default_tones = $2, timeout_inactivitat_minuts = $3
      WHERE id = 1`,
-    [params.estocMinimDefaultKg, params.estocMinimDefaultTones]
+    [params.estocMinimDefaultKg, params.estocMinimDefaultTones, params.timeoutInactivitatMinuts]
   )
+}
+
+/**
+ * Resol el timeout d'inactivitat efectiu per a la sessió actual:
+ * l'override propi de l'usuari si en té un (no NULL), sinó el valor
+ * general del tenant.
+ *
+ * @remarks Es crida només des de `src/app/(app)/layout.tsx` en
+ * carregar qualsevol pàgina protegida, per lliurar-lo al client via
+ * `AppShell` → `useInactivityLogout` — mateix patró que `rol`/`nom`.
+ * @remarks Multitenancy: la consulta de l'usuari va a `public.users`
+ * (queryPublic, aïllada per `id`), la del tenant a `configuracio_general`
+ * (queryTenant/search_path) — són dues fonts d'aïllament diferents,
+ * combinades aquí en un únic valor.
+ */
+export async function getTimeoutInactivitatEfectiu(ctx: TenantContext): Promise<number> {
+  const [usuariRows, generalRows] = await Promise.all([
+    queryPublic<{ timeoutInactivitatMinuts: number | null }>(
+      `SELECT timeout_inactivitat_minuts AS "timeoutInactivitatMinuts" FROM public.users WHERE id = $1`,
+      [ctx.userId]
+    ),
+    queryTenant<{ timeoutInactivitatMinuts: number }>(
+      ctx,
+      `SELECT timeout_inactivitat_minuts AS "timeoutInactivitatMinuts" FROM configuracio_general WHERE id = 1`
+    ),
+  ])
+  return usuariRows[0]?.timeoutInactivitatMinuts ?? generalRows[0]?.timeoutInactivitatMinuts ?? 30
 }
 
 /**

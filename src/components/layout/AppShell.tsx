@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
+import { useInactivityLogout } from '@/hooks/useInactivityLogout'
 import { SessioProvider } from '@/lib/session/SessioContext'
 import { QueryProvider } from '@/lib/query/QueryProvider'
 import { Toaster } from '@/components/ui/Toaster'
@@ -17,6 +18,8 @@ type AppShellProps = {
   rol: Rol
   /** Nom de l'usuari autenticat */
   nom: string
+  /** Minuts d'inactivitat abans de desconnectar, ja resolt al servidor (override propi o general del tenant). 0 = desactivat. */
+  timeoutInactivitatMinuts: number
   /** Contingut de la pàgina actual */
   children: React.ReactNode
 }
@@ -29,7 +32,9 @@ type AppShellProps = {
  * d'obert/tancat del Sidebar en vista mòbil.
  *
  * També activa el refresc automàtic del JWT en segon pla mitjançant
- * useAutoRefresh() (veure docs/11_arquitectura_nextjs.md, secció 5.5).
+ * useAutoRefresh() (veure docs/11_arquitectura_nextjs.md, secció 5.5),
+ * i la desconnexió automàtica per inactivitat mitjançant
+ * useInactivityLogout() (src/hooks/useInactivityLogout.ts).
  *
  * @param props - Vegeu {@link AppShellProps}
  * @returns Estructura completa amb Sidebar + Header + contingut
@@ -51,10 +56,11 @@ type AppShellProps = {
  * fill amb toastExit()/toastError() (src/lib/toast/toastHelpers.ts)
  * sense necessitat de tornar a muntar el contenidor.
  */
-export function AppShell({ rol, nom, children }: AppShellProps) {
+export function AppShell({ rol, nom, timeoutInactivitatMinuts, children }: AppShellProps) {
   const [sidebarObert, setSidebarObert] = useState(false)
 
   useAutoRefresh()
+  useInactivityLogout(timeoutInactivitatMinuts)
 
   return (
     <QueryProvider>
