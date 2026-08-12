@@ -109,6 +109,43 @@ export function FitxaArxiuModal({ animalId, onTancar }: FitxaArxiuModalProps) {
                     </p>
                   </div>
                 </div>
+              ) : fitxa.baixa.motiu === 'Abarrar' ? (
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-gray-400">Data de sortida</p>
+                    <p className="text-gray-700">{formatDate(fitxa.baixa.dataBaixa)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-400">Llindar</p>
+                    <p className="text-gray-700">
+                      {fitxa.baixa.llindarKg !== null ? `${formatNumber(fitxa.baixa.llindarKg)} kg` : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-400">Pes d&apos;entrada</p>
+                    <p className="text-gray-700">
+                      {fitxa.baixa.pesEntradaKg !== null ? `${formatNumber(fitxa.baixa.pesEntradaKg)} kg` : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-400">Pes de sortida</p>
+                    <p className="text-gray-700">
+                      {fitxa.baixa.pesSortidaKg !== null ? `${formatNumber(fitxa.baixa.pesSortidaKg)} kg` : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-400">Preu/kg fins al llindar</p>
+                    <p className="text-gray-700">
+                      {fitxa.baixa.preuKgFinsLlindar !== null ? `${formatNumber(fitxa.baixa.preuKgFinsLlindar)} €` : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-400">Preu/kg per sobre del llindar</p>
+                    <p className="text-gray-700">
+                      {fitxa.baixa.preuKgMesLlindar !== null ? `${formatNumber(fitxa.baixa.preuKgMesLlindar)} €` : '—'}
+                    </p>
+                  </div>
+                </div>
               ) : (
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div>

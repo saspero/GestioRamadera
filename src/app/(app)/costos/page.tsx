@@ -2,12 +2,20 @@
 
 import { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { formatNumber } from '@/lib/format'
+import { ChevronDown, ChevronUp } from 'lucide-react'
+import { formatNumber, formatDate } from '@/lib/format'
 import { queryKeys } from '@/lib/query/queryKeys'
 import { useSessio } from '@/lib/session/SessioContext'
 import type { FiltresAnimals } from '@/types/animals-extra'
 import type { AnimalActiu } from '@/types/db'
-import type { DimensioCost, ResumCostos, CostComparativaLot, CostComparativaAny } from '@/types/costos'
+import type {
+  DimensioCost,
+  ResumCostos,
+  CostComparativaLot,
+  CostComparativaAny,
+  DesglossAlimentacioZona,
+  RendibilitatLot,
+} from '@/types/costos'
 import { COLOR_ADQUISICIO, COLOR_SANITARI, COLOR_ALIMENTACIO } from '@/lib/costos/colors'
 import { BarraApiladaCost } from '@/components/costos/BarraApiladaCost'
 import { GraficComparativaCost, type ItemComparativaCost } from '@/components/costos/GraficComparativaCost'
@@ -151,6 +159,127 @@ function TargetaCost({
 }
 
 /**
+ * Targeta "Cost alimentació", com `TargetaCost` però amb un chevron
+ * per desplegar/amagar el desglossament (panell separat, a sota de
+ * la graella de targetes — `DesglossAlimentacioPanel`).
+ */
+function TargetaCostAlimentacio({
+  valor,
+  nota,
+  desplegat,
+  onToggle,
+}: {
+  valor: string
+  nota?: string
+  desplegat: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className="bg-white rounded-lg border border-gray-200 p-4 text-left w-full flex items-start justify-between gap-2"
+    >
+      <span>
+        <span className="text-sm text-gray-500 flex items-center gap-1.5">
+          <span
+            className="inline-block w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: COLOR_ALIMENTACIO }}
+            aria-hidden="true"
+          />
+          Cost alimentació
+        </span>
+        <span className="block text-2xl font-bold text-gray-900 mt-1">{valor}</span>
+        {nota && <span className="block text-xs text-amber-700 mt-1">{nota}</span>}
+      </span>
+      {desplegat ? (
+        <ChevronUp size={16} className="text-gray-400 shrink-0 mt-1" aria-hidden="true" />
+      ) : (
+        <ChevronDown size={16} className="text-gray-400 shrink-0 mt-1" aria-hidden="true" />
+      )}
+    </button>
+  )
+}
+
+/**
+ * Panell amb el desglossament del cost d'alimentació per cobert i
+ * font (Pinso/Farratge) — `GET /api/costos/desglossament-alimentacio`,
+ * carregat només mentre `visible` és true (no a cada consulta del Resum).
+ *
+ * @remarks A lot/animal el desglossament és un repartiment
+ * proporcional (mateix criteri que el número agregat de la targeta);
+ * `percentatgeDies` de cada fila explica per què s'ha repartit així.
+ */
+function DesglossAlimentacioPanel({
+  dimensio,
+  elementId,
+  dataInici,
+  dataFi,
+  visible,
+}: {
+  dimensio: DimensioCost
+  elementId: number
+  dataInici: string
+  dataFi: string
+  visible: boolean
+}) {
+  const { data: desglossament = [], isFetching: carregant } = useQuery<DesglossAlimentacioZona[]>({
+    queryKey: queryKeys.costos.desglossAlimentacio(dimensio, elementId, dataInici, dataFi),
+    queryFn: () =>
+      fetch(
+        `/api/costos/desglossament-alimentacio?dimensio=${dimensio}&id=${elementId}&dataInici=${dataInici}&dataFi=${dataFi}`
+      )
+        .then((res) => res.json())
+        .then((j) => j.desglossament ?? []),
+    enabled: visible,
+  })
+
+  if (!visible) return null
+
+  const ambPercentatge = desglossament.some((z) => z.percentatgeDies !== null)
+
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-4 overflow-x-auto">
+      <h2 className="text-sm font-semibold text-gray-900 mb-2">Desglossament del cost d&apos;alimentació</h2>
+      {carregant ? (
+        <p className="text-sm text-gray-500">Carregant...</p>
+      ) : desglossament.length === 0 ? (
+        <p className="text-sm text-gray-400">Cap consum d&apos;alimentació registrat en aquest període.</p>
+      ) : (
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-gray-500 border-b border-gray-100">
+              <th className="py-1 pr-3 font-medium">Cobert</th>
+              <th className="py-1 pr-3 font-medium text-right">Pinso</th>
+              <th className="py-1 pr-3 font-medium text-right">Farratge</th>
+              <th className="py-1 pr-3 font-medium text-right">Total</th>
+              {ambPercentatge && <th className="py-1 font-medium text-right">% dies</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {desglossament.map((z) => (
+              <tr key={z.zonaId} className="border-t border-gray-50">
+                <td className="py-1 pr-3 text-gray-900">
+                  {z.nomZona} <span className="text-gray-400">· {z.nomUbicacio}</span>
+                </td>
+                <td className="py-1 pr-3 text-right text-gray-700">{formatNumber(z.costPinso, 2)} €</td>
+                <td className="py-1 pr-3 text-right text-gray-700">{formatNumber(z.costFarratge, 2)} €</td>
+                <td className="py-1 pr-3 text-right font-medium text-gray-900">{formatNumber(z.costTotal, 2)} €</td>
+                {ambPercentatge && (
+                  <td className="py-1 text-right text-gray-500">
+                    {z.percentatgeDies !== null ? `${formatNumber(z.percentatgeDies, 1)}%` : '—'}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
+/**
  * Pestanya "Resum": cost sanitari + alimentació per a una
  * dimensió/element/període concrets.
  *
@@ -166,6 +295,7 @@ function VistaResum() {
   const [etiquetaElement, setEtiquetaElement] = useState('')
   const [dataInici, setDataInici] = useState(faUnAny())
   const [dataFi, setDataFi] = useState(avui())
+  const [mostrarDesglossAlimentacio, setMostrarDesglossAlimentacio] = useState(false)
 
   const { data: filtres } = useQuery<FiltresAnimals>({
     queryKey: queryKeys.animals.filtres,
@@ -183,6 +313,7 @@ function VistaResum() {
     setDimensio(d)
     setElementId('')
     setEtiquetaElement('')
+    setMostrarDesglossAlimentacio(false)
   }
 
   const potConsultar = elementId !== '' && dataInici !== '' && dataFi !== '' && dataInici <= dataFi
@@ -260,14 +391,22 @@ function VistaResum() {
               valor={`${formatNumber(resum.costSanitari, 2)} €`}
               color={COLOR_SANITARI}
             />
-            <TargetaCost
-              etiqueta="Cost alimentació"
+            <TargetaCostAlimentacio
               valor={`${formatNumber(resum.costAlimentacio, 2)} €`}
               nota={resum.alimentacioEstimada ? 'Estimat — repartit proporcionalment segons dies al cobert' : undefined}
-              color={COLOR_ALIMENTACIO}
+              desplegat={mostrarDesglossAlimentacio}
+              onToggle={() => setMostrarDesglossAlimentacio((prev) => !prev)}
             />
             <TargetaCost etiqueta="Cost total" valor={`${formatNumber(resum.costTotal, 2)} €`} />
           </div>
+
+          <DesglossAlimentacioPanel
+            dimensio={resum.dimensio}
+            elementId={resum.id}
+            dataInici={resum.dataInici}
+            dataFi={resum.dataFi}
+            visible={mostrarDesglossAlimentacio}
+          />
 
           {dimensio === 'lot' && (
             <div className="bg-white rounded-lg border border-gray-200 p-4">
@@ -615,6 +754,154 @@ function ComparativaAnys() {
 }
 
 /**
+ * Fila d'un lot a la pestanya Rendibilitat, desplegable per veure el
+ * desglossament de costos i la llista de sortides amb el seu ingrés.
+ */
+function FilaRendibilitatLot({
+  lot,
+  desplegat,
+  onToggle,
+}: {
+  lot: RendibilitatLot
+  desplegat: boolean
+  onToggle: () => void
+}) {
+  const colorBenefici = lot.benefici >= 0 ? 'text-green-700' : 'text-red-700'
+
+  return (
+    <>
+      <tr className="border-t border-gray-50 hover:bg-gray-50 cursor-pointer" onClick={onToggle}>
+        <td className="px-4 py-2.5">
+          {desplegat ? (
+            <ChevronUp size={16} className="text-gray-400" aria-hidden="true" />
+          ) : (
+            <ChevronDown size={16} className="text-gray-400" aria-hidden="true" />
+          )}
+        </td>
+        <td className="px-4 py-2.5 font-medium text-gray-900">{lot.nomLot}</td>
+        <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(lot.costTotal, 2)} €</td>
+        <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(lot.ingressos, 2)} €</td>
+        <td className={`px-4 py-2.5 text-right font-semibold ${colorBenefici}`}>
+          {formatNumber(lot.benefici, 2)} €
+        </td>
+      </tr>
+      {desplegat && (
+        <tr className="border-t border-gray-50 bg-gray-50/50">
+          <td colSpan={5} className="px-4 py-4">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <TargetaCost
+                etiqueta="Cost d'adquisició"
+                valor={`${formatNumber(lot.costAdquisicio, 2)} €`}
+                color={COLOR_ADQUISICIO}
+              />
+              <TargetaCost
+                etiqueta="Cost sanitari"
+                valor={`${formatNumber(lot.costSanitari, 2)} €`}
+                color={COLOR_SANITARI}
+              />
+              <TargetaCost
+                etiqueta="Cost alimentació"
+                valor={`${formatNumber(lot.costAlimentacio, 2)} €`}
+                nota="Estimat — repartit proporcionalment segons dies al cobert"
+                color={COLOR_ALIMENTACIO}
+              />
+              <TargetaCost etiqueta="Cost total" valor={`${formatNumber(lot.costTotal, 2)} €`} />
+            </div>
+
+            <p className="text-sm text-gray-600 mt-3">
+              {lot.capBestiarSortit} sortit{lot.capBestiarSortit === 1 ? '' : 's'} de {lot.capBestiar}
+              {' · '}
+              {lot.capBestiarActiu} encara actiu{lot.capBestiarActiu === 1 ? '' : 's'}
+              {lot.capBestiarAbarrarPendent > 0 && (
+                <span className="text-amber-700">
+                  {' · '}
+                  {lot.capBestiarAbarrarPendent} pendent{lot.capBestiarAbarrarPendent === 1 ? '' : 's'} de completar dades
+                </span>
+              )}
+            </p>
+
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-gray-500 border-b border-gray-100">
+                    <th className="py-1 pr-3 font-medium">DIB</th>
+                    <th className="py-1 pr-3 font-medium">Motiu</th>
+                    <th className="py-1 pr-3 font-medium">Data</th>
+                    <th className="py-1 font-medium text-right">Ingressos</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lot.baixes.map((b) => (
+                    <tr key={b.animalId} className={`border-t border-gray-50 ${b.pendent ? 'bg-amber-50' : ''}`}>
+                      <td className="py-1 pr-3 text-gray-900">{b.dib}</td>
+                      <td className="py-1 pr-3 text-gray-700">{b.motiu}</td>
+                      <td className="py-1 pr-3 text-gray-700">{formatDate(b.dataBaixa)}</td>
+                      <td className="py-1 text-right text-gray-700">
+                        {b.pendent ? 'Pendent' : `${formatNumber(b.ingressos, 2)} €`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
+/**
+ * Pestanya "Rendibilitat": taula de tots els lots amb almenys una
+ * sortida registrada (Venda/Abarrar/Mort), amb Cost total / Ingressos
+ * / Benefici d'un cop d'ull, ordenats per benefici descendent — files
+ * desplegables amb el desglossament de costos i les sortides.
+ *
+ * @remarks Sense finestra de dates (a diferència de Resum/Comparativa)
+ * — l'objectiu és el resultat complet del lot, tota la seva vida
+ * (decisió confirmada amb l'usuari).
+ */
+function VistaRendibilitat() {
+  const [lotObertId, setLotObertId] = useState<number | null>(null)
+
+  const { data: lots = [], isLoading } = useQuery<RendibilitatLot[]>({
+    queryKey: queryKeys.costos.rendibilitat,
+    queryFn: () => fetch('/api/costos/rendibilitat').then((res) => res.json()).then((j) => j.lots ?? []),
+  })
+
+  if (isLoading) return <p className="text-sm text-gray-500">Carregant...</p>
+  if (lots.length === 0) {
+    return <p className="text-sm text-gray-400">Cap lot amb sortides registrades encara.</p>
+  }
+
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-gray-500 border-b border-gray-100 bg-gray-50">
+            <th className="px-4 py-2 font-medium w-8" />
+            <th className="px-4 py-2 font-medium">Lot</th>
+            <th className="px-4 py-2 font-medium text-right">Cost total</th>
+            <th className="px-4 py-2 font-medium text-right">Ingressos</th>
+            <th className="px-4 py-2 font-medium text-right">Benefici</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lots.map((lot) => (
+            <FilaRendibilitatLot
+              key={lot.lotId}
+              lot={lot}
+              desplegat={lotObertId === lot.lotId}
+              onToggle={() => setLotObertId((prev) => (prev === lot.lotId ? null : lot.lotId))}
+            />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/**
  * Pàgina del mòdul de Costos: resum de cost sanitari + alimentació
  * per animal/lot/cobert/granja, i comparativa entre lots o entre anys.
  *
@@ -628,7 +915,7 @@ function ComparativaAnys() {
  */
 export default function CostosPage() {
   const { rol } = useSessio()
-  const [vista, setVista] = useState<'resum' | 'comparativa'>('resum')
+  const [vista, setVista] = useState<'resum' | 'comparativa' | 'rendibilitat'>('resum')
   const [tipusComparativa, setTipusComparativa] = useState<'lots' | 'anys'>('lots')
 
   if (rol === 'Treballador') {
@@ -656,9 +943,17 @@ export default function CostosPage() {
         >
           Comparativa
         </button>
+        <button
+          onClick={() => setVista('rendibilitat')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${vista === 'rendibilitat' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+        >
+          Rendibilitat
+        </button>
       </div>
 
       {vista === 'resum' && <VistaResum />}
+
+      {vista === 'rendibilitat' && <VistaRendibilitat />}
 
       {vista === 'comparativa' && (
         <div className="space-y-4">

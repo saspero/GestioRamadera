@@ -148,7 +148,7 @@ export async function getFitxaArxiu(
       [animalId]
     ),
     queryTenant<{
-      motiu: 'Venda' | 'Mort'
+      motiu: 'Venda' | 'Mort' | 'Abarrar'
       dataBaixa: string
       pesViuKg: string | null
       pesCanalKg: string | null
@@ -157,13 +157,21 @@ export async function getFitxaArxiu(
       compradorEscorxador: string | null
       causaMort: string | null
       codiRecollidaCadavers: string | null
+      pesEntradaKg: string | null
+      pesSortidaKg: string | null
+      preuKgFinsLlindar: string | null
+      preuKgMesLlindar: string | null
+      llindarKg: string | null
     }>(
       ctx,
       `SELECT motiu, data_baixa AS "dataBaixa",
               pes_viu_kg AS "pesViuKg", pes_canal_kg AS "pesCanalKg",
               preu_kg AS "preuKg", cost_transport AS "costTransport",
               comprador_escorxador AS "compradorEscorxador",
-              causa_mort AS "causaMort", codi_recollida_cadavers AS "codiRecollidaCadavers"
+              causa_mort AS "causaMort", codi_recollida_cadavers AS "codiRecollidaCadavers",
+              pes_entrada_kg AS "pesEntradaKg", pes_sortida_kg AS "pesSortidaKg",
+              preu_kg_fins_llindar AS "preuKgFinsLlindar", preu_kg_mes_llindar AS "preuKgMesLlindar",
+              llindar_kg AS "llindarKg"
        FROM baixes
        WHERE animal_id = $1
        ORDER BY data_baixa DESC
@@ -199,6 +207,11 @@ export async function getFitxaArxiu(
       rendiment: pesViuKg && pesCanalKg ? (pesCanalKg / pesViuKg) * 100 : null,
       causaMort: b.causaMort,
       codiRecollidaCadavers: b.codiRecollidaCadavers,
+      pesEntradaKg: b.pesEntradaKg !== null ? Number(b.pesEntradaKg) : null,
+      pesSortidaKg: b.pesSortidaKg !== null ? Number(b.pesSortidaKg) : null,
+      preuKgFinsLlindar: b.preuKgFinsLlindar !== null ? Number(b.preuKgFinsLlindar) : null,
+      preuKgMesLlindar: b.preuKgMesLlindar !== null ? Number(b.preuKgMesLlindar) : null,
+      llindarKg: b.llindarKg !== null ? Number(b.llindarKg) : null,
     },
   }
 }

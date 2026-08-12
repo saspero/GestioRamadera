@@ -49,6 +49,22 @@ export type ResumCostos = {
   costPerAnimal: number
 }
 
+/**
+ * Desglossament del cost d'alimentació d'un cobert dins el resultat
+ * d'una dimensió — suma de tots els coberts implicats = costAlimentacio
+ * de `ResumCostos` per a la mateixa dimensió/element/període.
+ */
+export type DesglossAlimentacioZona = {
+  zonaId: number
+  nomZona: string
+  nomUbicacio: string
+  costPinso: number
+  costFarratge: number
+  costTotal: number
+  /** Només a lot/animal: % dels dies de la dimensió passats en aquest cobert. Null a granja/cobert (no aplica). */
+  percentatgeDies: number | null
+}
+
 /** Fila de la comparativa entre lots seleccionats. */
 export type CostComparativaLot = {
   lotId: number
@@ -80,4 +96,46 @@ export type CostComparativaAny = {
   /** costTotal / capBestiarActiu — imputa el cost de les baixes a la resta del lot/cobert/granja. 0 si capBestiarActiu és 0. */
   costPerAnimal: number
   alimentacioEstimada: boolean
+}
+
+/**
+ * Ingrés d'una sortida individual dins la rendibilitat d'un lot.
+ * @remarks Fórmula segons `motiu`: Venda = pesViuKg×preuKg−costTransport;
+ * Abarrar = tram fins llindarKg a preuKgFinsLlindar + tram per sobre a
+ * preuKgMesLlindar (sobre el pes guanyat, pesSortidaKg−pesEntradaKg);
+ * Mort = 0 (pèrdua pura del cost acumulat, ja comptat a costTotal).
+ */
+export type BaixaAmbIngressos = {
+  animalId: number
+  dib: string
+  motiu: 'Venda' | 'Mort' | 'Abarrar'
+  dataBaixa: string
+  ingressos: number
+  /** Abarrar sense pes de sortida i/o preus encara informats — ingressos provisionalment a 0. */
+  pendent: boolean
+}
+
+/**
+ * Rendibilitat d'un lot: cost total (tota la vida del lot, sense
+ * finestra de dates) vs. ingressos de les seves sortides.
+ */
+export type RendibilitatLot = {
+  lotId: number
+  nomLot: string
+  costAdquisicio: number
+  costSanitari: number
+  costAlimentacio: number
+  costTotal: number
+  ingressos: number
+  /** ingressos − costTotal. Positiu = benefici, negatiu = pèrdua. */
+  benefici: number
+  /** Nombre d'animals diferents que han passat pel lot, tota la vida. */
+  capBestiar: number
+  /** Nombre d'animals amb baixa registrada (Venda/Mort/Abarrar). */
+  capBestiarSortit: number
+  /** Nombre d'animals que continuen actius al lot. */
+  capBestiarActiu: number
+  /** Sortides Abarrar sense pes de sortida i/o preus encara informats. */
+  capBestiarAbarrarPendent: number
+  baixes: BaixaAmbIngressos[]
 }

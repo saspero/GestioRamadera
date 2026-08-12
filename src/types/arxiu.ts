@@ -1,4 +1,4 @@
-export type MotiuBaixa = 'Venda' | 'Mort'
+export type MotiuBaixa = 'Venda' | 'Mort' | 'Abarrar'
 
 /** Fila de la taula unificada d'inactius (docs/07_modul_arxiu_historic.md, secció 2.1). */
 export type AnimalInactiu = {
@@ -27,7 +27,7 @@ export type HistorialDistribucio = {
   dataSortida: string | null
 }
 
-/** Dades de la baixa (venda o mort), amb tots els camps del motiu corresponent. */
+/** Dades de la baixa (venda, mort o abarrar), amb tots els camps del motiu corresponent. */
 export type DadesBaixa = {
   motiu: MotiuBaixa
   dataBaixa: string
@@ -42,6 +42,12 @@ export type DadesBaixa = {
   // Mort
   causaMort: string | null
   codiRecollidaCadavers: string | null
+  // Abarrar
+  pesEntradaKg: number | null
+  pesSortidaKg: number | null
+  preuKgFinsLlindar: number | null
+  preuKgMesLlindar: number | null
+  llindarKg: number | null
 }
 
 /**

@@ -13,6 +13,7 @@ type TaulaArxiuProps = {
 
 const COLORS_MOTIU: Record<string, string> = {
   Venda: 'bg-green-100 text-green-700',
+  Abarrar: 'bg-blue-100 text-blue-700',
   Mort: 'bg-gray-200 text-gray-700',
 }
 

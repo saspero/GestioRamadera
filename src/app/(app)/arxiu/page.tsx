@@ -32,7 +32,7 @@ export default function ArxiuPage() {
 
   const [cerca, setCerca] = useState('')
   const [cercaDebounced, setCercaDebounced] = useState('')
-  const [motiu, setMotiu] = useState<'Tots' | 'Venda' | 'Mort'>('Tots')
+  const [motiu, setMotiu] = useState<'Tots' | 'Venda' | 'Mort' | 'Abarrar'>('Tots')
   const [dataDes, setDataDes] = useState('')
   const [dataFins, setDataFins] = useState('')
   const [animalObertId, setAnimalObertId] = useState<number | null>(null)
@@ -77,6 +77,7 @@ export default function ArxiuPage() {
           >
             <option value="Tots">Tots els motius</option>
             <option value="Venda">Venda</option>
+            <option value="Abarrar">Abarrar</option>
             <option value="Mort">Mort</option>
           </select>
 
