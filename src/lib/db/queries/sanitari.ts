@@ -99,6 +99,12 @@ export async function getMedicaments(ctx: TenantContext): Promise<Medicament[]> 
  * @remarks Escriptura atòmica: una única query amb CTEs encadenats
  * (catàleg → entrada d'estoc → components → descompte d'origen),
  * mateix patró que `aplicarTractament`.
+ * @remarks Estoc insuficient (agost 2026, FIX — alineat amb
+ * `aplicarTractament`): el missatge porta el prefix `ESTOC_INSUFICIENT:`
+ * perquè l'endpoint el detecti de forma fiable (no per subcadena de
+ * text lliure) i el tradueixi a 409, amb el mateix fallback pel nom de
+ * la constraint `medicaments_nombre_unitats_valid` per si dues
+ * peticions simultànies consumeixen el mateix origen.
  * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
@@ -158,7 +164,7 @@ export async function crearBarrejaMedicament(
 
     if (quantitatUtilitzada > estocDisponible) {
       throw new Error(
-        `No hi ha prou estoc de "${origen.nomMedicament}" (disponible: ${estocDisponible} ${origens[0].unitatContingut}, sol·licitat: ${quantitatUtilitzada})`
+        `ESTOC_INSUFICIENT: no hi ha prou estoc de "${origen.nomMedicament}" (disponible: ${estocDisponible} ${origens[0].unitatContingut}, sol·licitat: ${quantitatUtilitzada})`
       )
     }
 
