@@ -239,17 +239,24 @@ export async function actualitzarDadesAbarrar(
 /**
  * Llista les sortides "Abarrar" pendents de completar (pes de sortida
  * o algun dels preus encara no informats), per mostrar-les a la
- * pestanya Sortides de Moviment Animals amb un botó "Completar dades".
+ * pestanya Sortides de Moviment Animals agrupades per lot, amb un
+ * formulari de completar-les totes alhora.
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @returns Sortides d'Abarrar amb algun camp pendent, les més recents primer
  *
+ * @remarks `lotId`/`nomLot` provenen de l'última distribució tancada
+ * de l'animal (`data_sortida = data_baixa`, mateix criteri que
+ * `getBaixesAmbLot` a costos.ts) — permeten agrupar la llista per lot
+ * a la UI. Poden ser NULL si l'animal no pertanyia a cap lot en sortir.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
 export async function getSortidesAbarrarPendents(ctx: TenantContext): Promise<
   {
     animalId: number
     dib: string
+    lotId: number | null
+    nomLot: string | null
     dataBaixa: string
     pesEntradaKg: number | null
     pesSortidaKg: number | null
@@ -261,8 +268,10 @@ export async function getSortidesAbarrarPendents(ctx: TenantContext): Promise<
   return queryTenant(
     ctx,
     `SELECT
-       b.animal_id             AS "animalId",
+       b.animal_id              AS "animalId",
        a.dib,
+       da.lot_id                AS "lotId",
+       l.nom_lot                AS "nomLot",
        b.data_baixa             AS "dataBaixa",
        b.pes_entrada_kg         AS "pesEntradaKg",
        b.pes_sortida_kg         AS "pesSortidaKg",
@@ -271,9 +280,65 @@ export async function getSortidesAbarrarPendents(ctx: TenantContext): Promise<
        b.llindar_kg             AS "llindarKg"
      FROM baixes b
      JOIN animals a ON a.id = b.animal_id
+     LEFT JOIN LATERAL (
+       SELECT d.lot_id
+       FROM distribucio_animals d
+       WHERE d.animal_id = b.animal_id AND d.data_sortida = b.data_baixa
+       ORDER BY d.data_entrada DESC
+       LIMIT 1
+     ) da ON TRUE
+     LEFT JOIN lots l ON l.id = da.lot_id
      WHERE b.motiu = 'Abarrar'
        AND (b.pes_sortida_kg IS NULL OR b.preu_kg_fins_llindar IS NULL OR b.preu_kg_mes_llindar IS NULL)
      ORDER BY b.data_baixa DESC`
+  )
+}
+
+/**
+ * Completa el pes de sortida (individual per animal) i els preus/
+ * llindar (compartits per a tot el grup) de diverses sortides
+ * "Abarrar" alhora — pensat per completar tot un lot pendent d'un cop
+ * amb un preu mitjà, en lloc d'animal per animal.
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @param params - Animals (amb el seu pes de sortida propi, opcional) + preus/llindar compartits
+ * @returns Promise que es resol un cop actualitzades totes les baixes
+ *
+ * @remarks Mateix criteri COALESCE que actualitzarDadesAbarrar: un
+ * camp no informat no esborra el valor ja desat, només se sobreescriu
+ * si s'envia un de nou.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path. Tots els
+ * animals s'actualitzen en una única crida a queryTenant — una sola
+ * transacció BEGIN/COMMIT.
+ */
+export async function actualitzarDadesAbarrarMassiu(
+  ctx: TenantContext,
+  params: {
+    animals: { animalId: number; pesSortidaKg?: number }[]
+    preuKgFinsLlindar?: number
+    preuKgMesLlindar?: number
+    llindarKg?: number
+  }
+): Promise<void> {
+  const animalIds = params.animals.map((a) => a.animalId)
+  const pesosSortidaKg = params.animals.map((a) => a.pesSortidaKg ?? null)
+
+  await queryTenant(
+    ctx,
+    `UPDATE baixes b
+     SET pes_sortida_kg       = COALESCE(t.pes_sortida_kg, b.pes_sortida_kg),
+         preu_kg_fins_llindar = COALESCE($3, b.preu_kg_fins_llindar),
+         preu_kg_mes_llindar  = COALESCE($4, b.preu_kg_mes_llindar),
+         llindar_kg           = COALESCE($5, b.llindar_kg)
+     FROM UNNEST($1::integer[], $2::numeric[]) AS t(animal_id, pes_sortida_kg)
+     WHERE b.animal_id = t.animal_id AND b.motiu = 'Abarrar'`,
+    [
+      animalIds,
+      pesosSortidaKg,
+      params.preuKgFinsLlindar ?? null,
+      params.preuKgMesLlindar ?? null,
+      params.llindarKg ?? null,
+    ]
   )
 }
 

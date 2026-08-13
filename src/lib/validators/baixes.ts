@@ -125,3 +125,25 @@ export const registrarAbarrarMassivaSchema = z.object({
 
 export type FilaAbarrarMassiva = z.infer<typeof filaAbarrarMassivaSchema>
 export type RegistrarAbarrarMassivaInput = z.infer<typeof registrarAbarrarMassivaSchema>
+
+/** Fila d'un animal dins de "completar sortides Abarrar" massiu: només el pes de sortida propi (opcional). */
+export const filaCompletarAbarrarSchema = z.object({
+  animalId: z.number().int().positive(),
+  pesSortidaKg: z.number().positive().optional(),
+})
+
+/**
+ * Completar més tard, de cop per a tot un grup de sortides "Abarrar"
+ * pendents (típicament un lot sencer), un preu mitjà per kg i el
+ * llindar — en lloc d'haver-ho d'introduir animal per animal. El pes
+ * de sortida segueix sent propi de cada animal.
+ */
+export const actualitzarSortidaAbarrarMassivaSchema = z.object({
+  animals: z.array(filaCompletarAbarrarSchema).min(1, 'Cal seleccionar almenys un animal'),
+  preuKgFinsLlindar: z.number().positive().optional(),
+  preuKgMesLlindar: z.number().positive().optional(),
+  llindarKg: z.number().positive().optional(),
+})
+
+export type FilaCompletarAbarrar = z.infer<typeof filaCompletarAbarrarSchema>
+export type ActualitzarSortidaAbarrarMassivaInput = z.infer<typeof actualitzarSortidaAbarrarMassivaSchema>
