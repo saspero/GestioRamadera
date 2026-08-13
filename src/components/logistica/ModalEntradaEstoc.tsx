@@ -48,11 +48,17 @@ type FilaRepartiment = { id: number | ''; quantitat: string; preuTotal: string }
  * protegides per a Admin/Treballador.
  * @remarks Preu (agost 2026, mòdul de Costos): cada fila té un camp
  * opcional de preu pagat, amb el qual el servidor recalcula el preu
- * mitjà ponderat de la sitja/magatzem. Deixar-lo buit equival a 0.
+ * mitjà ponderat de la sitja/magatzem. Deixar-lo buit el deixa
+ * "pendent" (FIX agost 2026: ja NO equival a 0) — completable més
+ * tard des de "Entrades pendents de preu" a la pestanya Historial.
+ * @remarks Data (agost 2026): seleccionable, per defecte avui —
+ * permet registrar una entrada que va arribar fa uns dies. Cada fila
+ * del repartiment queda datada a `entrades_estoc`.
  */
 export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocProps) {
   const queryClient = useQueryClient()
   const [tipus, setTipus] = useState<TipusOrigen>('sitja')
+  const [data, setData] = useState(new Date().toISOString().slice(0, 10))
   const [files, setFiles] = useState<FilaRepartiment[]>([{ id: '', quantitat: '', preuTotal: '' }])
 
   const { data: sitges = [] } = useQuery<Sitja[]>({
@@ -106,6 +112,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tipus,
+          data,
           repartiment: filesValides.map((f) => ({
             id: Number(f.id),
             quantitat: Number(f.quantitat),
@@ -165,6 +172,17 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
           </div>
         </div>
 
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Data d&apos;entrada *</label>
+          <input
+            type="date"
+            value={data}
+            onChange={(e) => setData(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+            disabled={mutacio.isPending}
+          />
+        </div>
+
         {tipus === 'sitja' && (
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -188,7 +206,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Repartiment ({unitatLabel})
-            <span className="font-normal text-gray-400"> — el preu pagat és opcional, deixa-ho buit si es desconeix</span>
+            <span className="font-normal text-gray-400"> — el preu pagat és opcional, deixa-ho buit si es desconeix (es podrà completar més tard)</span>
           </label>
           <div className="space-y-2">
             {files.map((f, idx) => (

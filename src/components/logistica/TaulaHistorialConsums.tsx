@@ -1,13 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Trash2 } from 'lucide-react'
 import { formatNumber, formatDate } from '@/lib/format'
 import { PaginacioControls } from '@/components/ui/PaginacioControls'
 import { usePaginacio } from '@/hooks/usePaginacio'
 import { CercadorRapid } from '@/components/shared/CercadorRapid'
 import { queryKeys } from '@/lib/query/queryKeys'
-import type { ConsumHistorial, TipusOrigen } from '@/types/logistica'
+import { toastExit, toastError } from '@/lib/toast/toastHelpers'
+import { ModalEditarConsum } from '@/components/logistica/ModalEditarConsum'
+import type { ConsumHistorial, EntradaPendent, TipusOrigen } from '@/types/logistica'
 
 function fa3Mesos(): string {
   const d = new Date()
@@ -32,10 +35,12 @@ function avui(): string {
  * accés a tot el mòdul (ja filtrat a la pàgina pare).
  */
 export function TaulaHistorialConsums() {
+  const queryClient = useQueryClient()
   const [dataInici, setDataInici] = useState(fa3Mesos())
   const [dataFi, setDataFi] = useState(avui())
   const [tipusOrigen, setTipusOrigen] = useState<'Tots' | TipusOrigen>('Tots')
   const [cerca, setCerca] = useState('')
+  const [consumAEditar, setConsumAEditar] = useState<ConsumHistorial | null>(null)
 
   const potConsultar = dataInici !== '' && dataFi !== '' && dataInici <= dataFi
 
@@ -47,6 +52,31 @@ export function TaulaHistorialConsums() {
         .then((j) => j.historial ?? []),
     enabled: potConsultar,
   })
+
+  const eliminarMutacio = useMutation({
+    mutationFn: async (consum: ConsumHistorial) => {
+      const res = await fetch(`/api/logistica/consum/${consum.tipusOrigen}/${consum.id}`, {
+        method: 'DELETE',
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error ?? 'Error en eliminar el consum')
+      return json
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['logistica', 'historial'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.estoc })
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.sitges })
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.magatzems })
+      toastExit('Consum eliminat')
+    },
+    onError: (err) => toastError(err, 'Error en eliminar el consum'),
+  })
+
+  function handleEliminar(consum: ConsumHistorial) {
+    if (window.confirm(`Eliminar aquest consum de ${consum.nomOrigen}? L'estoc es restaurarà.`)) {
+      eliminarMutacio.mutate(consum)
+    }
+  }
 
   const cercaNormalitzada = cerca.trim().toLowerCase()
   const filesFiltrades = historial.filter((h) => {
@@ -64,6 +94,8 @@ export function TaulaHistorialConsums() {
 
   return (
     <div className="space-y-4">
+      <EntradesPendentsPreu />
+
       <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -115,16 +147,17 @@ export function TaulaHistorialConsums() {
                 <th className="px-4 py-2 font-medium">Destí</th>
                 <th className="px-4 py-2 font-medium text-right">Quantitat</th>
                 <th className="px-4 py-2 font-medium text-right">Cost</th>
+                <th className="px-4 py-2 font-medium"></th>
               </tr>
             </thead>
             <tbody>
               {isFetching ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-gray-500">Carregant...</td>
+                  <td colSpan={7} className="px-4 py-6 text-center text-gray-500">Carregant...</td>
                 </tr>
               ) : dadesPagina.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-gray-500">Cap consum registrat en aquest període.</td>
+                  <td colSpan={7} className="px-4 py-6 text-center text-gray-500">Cap consum registrat en aquest període.</td>
                 </tr>
               ) : (
                 dadesPagina.map((h) => (
@@ -138,6 +171,25 @@ export function TaulaHistorialConsums() {
                     </td>
                     <td className="px-4 py-2.5 text-right text-gray-700">
                       {h.costTotal !== null ? `${formatNumber(h.costTotal, 2)} €` : '—'}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex gap-1 justify-end">
+                        <button
+                          onClick={() => setConsumAEditar(h)}
+                          className="p-1.5 rounded-lg hover:bg-gray-100"
+                          aria-label={`Editar consum de ${h.nomOrigen}`}
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          onClick={() => handleEliminar(h)}
+                          disabled={eliminarMutacio.isPending}
+                          className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-red-600 disabled:opacity-50"
+                          aria-label={`Eliminar consum de ${h.nomOrigen}`}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -154,6 +206,102 @@ export function TaulaHistorialConsums() {
           />
         </div>
       )}
+
+      {consumAEditar && (
+        <ModalEditarConsum
+          consum={consumAEditar}
+          onTancar={() => setConsumAEditar(null)}
+          onDesat={() => setConsumAEditar(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Fila per completar el preu d'una entrada pendent, amb el seu propi camp i mutació. */
+function FilaEntradaPendent({ entrada }: { entrada: EntradaPendent }) {
+  const queryClient = useQueryClient()
+  const [preuTotal, setPreuTotal] = useState('')
+
+  const mutacio = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/logistica/entrades-pendents/${entrada.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preuTotal: Number(preuTotal) }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error ?? 'Error en completar el preu')
+      return json
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.entradesPendents })
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.estoc })
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.sitges })
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.magatzems })
+      queryClient.invalidateQueries({ queryKey: ['logistica', 'historial'] })
+      toastExit(`Preu completat per a ${entrada.nomOrigen}`)
+    },
+    onError: (err) => toastError(err, 'Error en completar el preu'),
+  })
+
+  return (
+    <li className="flex items-center justify-between gap-3 py-2 text-sm">
+      <div>
+        <p className="font-medium text-gray-900">{entrada.nomOrigen}</p>
+        <p className="text-xs text-gray-500">
+          {formatDate(entrada.data)} · {formatNumber(entrada.quantitat)} {entrada.unitat}
+        </p>
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          type="number"
+          step="0.01"
+          value={preuTotal}
+          onChange={(e) => setPreuTotal(e.target.value)}
+          placeholder="Preu pagat (€)"
+          className="w-32 px-3 py-1.5 border border-gray-300 rounded-lg text-sm"
+          disabled={mutacio.isPending}
+        />
+        <button
+          type="button"
+          onClick={() => mutacio.mutate()}
+          disabled={!preuTotal.trim() || Number(preuTotal) <= 0 || mutacio.isPending}
+          className="px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium
+                     rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {mutacio.isPending ? 'Desant...' : 'Completar'}
+        </button>
+      </div>
+    </li>
+  )
+}
+
+/**
+ * Entrades d'estoc registrades sense preu, amb un camp per completar-lo
+ * directament — repercuteix el preu al preu mitjà de la sitja/magatzem
+ * i als consums ja registrats des de la data d'aquella entrada (veure
+ * completarPreuEntrada, src/lib/db/queries/logistica.ts).
+ */
+function EntradesPendentsPreu() {
+  const { data: entrades = [] } = useQuery<EntradaPendent[]>({
+    queryKey: queryKeys.logistica.entradesPendents,
+    queryFn: () =>
+      fetch('/api/logistica/entrades-pendents').then((res) => res.json()).then((j) => j.entrades ?? []),
+  })
+
+  if (entrades.length === 0) return null
+
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-4">
+      <h2 className="text-sm font-semibold text-gray-900 mb-2">
+        Entrades pendents de preu ({entrades.length})
+      </h2>
+      <ul className="divide-y divide-gray-100">
+        {entrades.map((e) => (
+          <FilaEntradaPendent key={`${e.tipus}-${e.id}`} entrada={e} />
+        ))}
+      </ul>
     </div>
   )
 }

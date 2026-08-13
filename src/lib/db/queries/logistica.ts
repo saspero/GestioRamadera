@@ -9,6 +9,8 @@ import type {
   Sitja,
   MagatzemFarratge,
   ConsumHistorial,
+  EntradaPendent,
+  ActualitzarConsumInput,
 } from '@/types/logistica'
 import { calcularQuantitatEnTones } from '@/lib/logistica/logistica-calculs'
 
@@ -904,22 +906,32 @@ export async function eliminarMagatzem(ctx: TenantContext, id: number): Promise<
  * tipus de pinso comú a totes les sitges incloses en el repartiment.
  *
  * @remarks Preu (agost 2026, mòdul de Costos): cada fila pot incloure
- * `preuTotal` (cost pagat per aquesta quantitat en aquest repartiment,
- * 0 si es desconeix), amb el qual es recalcula `preu_mitja_kg`/
- * `preu_mitja_tona` com a mitjana ponderada dins la mateixa UPDATE:
- * `(estoc_actual * preu_mitja_actual + preu_total) / (estoc_actual + quantitat)`.
+ * `preuTotal` (cost pagat per aquesta quantitat en aquest repartiment).
+ * @remarks FIX (agost 2026): abans, deixar `preuTotal` en blanc es
+ * tractava com 0 i s'arrossegava immediatament al preu mitjà ponderat
+ * cap avall (bug real, no només "no reflecteix més tard"). Ara, si no
+ * s'informa `preuTotal`, el preu mitjà de la sitja/magatzem NO es
+ * toca — l'entrada queda registrada a `entrades_estoc` amb
+ * `preu_total = NULL` ("pendent"), completable més tard des de
+ * "Entrades pendents de preu" (`completarPreuEntrada`), que llavors
+ * sí recalcula el preu mitjà i repercuteix el cost als consums ja
+ * registrats des de la data d'aquesta entrada.
+ * @remarks `entrades_estoc` és ara la font de veritat per a la data
+ * de cada entrada (abans no es guardava enlloc, només l'`UPDATE` cec
+ * de l'estoc).
  */
 export async function registrarEntradaEstoc(
   ctx: TenantContext,
   params: {
     tipus: 'sitja' | 'magatzem'
+    data: string
     repartiment: { id: number; quantitat: number; preuTotal?: number }[]
     tipusPinsoId?: number
   }
 ): Promise<{ nombreActualitzats: number }> {
   const ids = params.repartiment.map((r) => r.id)
   const quantitats = params.repartiment.map((r) => r.quantitat)
-  const preusTotals = params.repartiment.map((r) => r.preuTotal ?? 0)
+  const preusTotals = params.repartiment.map((r) => r.preuTotal ?? null)
 
   if (params.tipus === 'sitja') {
     const rows = await queryTenant<{ id: number }>(
@@ -931,6 +943,7 @@ export async function registrarEntradaEstoc(
          UPDATE sitges s
          SET estoc_actual_kg = s.estoc_actual_kg + r.quantitat,
              preu_mitja_kg = CASE
+               WHEN r.preu_total IS NULL THEN s.preu_mitja_kg
                WHEN (s.estoc_actual_kg + r.quantitat) > 0
                THEN (s.estoc_actual_kg * s.preu_mitja_kg + r.preu_total) / (s.estoc_actual_kg + r.quantitat)
                ELSE s.preu_mitja_kg
@@ -943,9 +956,14 @@ export async function registrarEntradaEstoc(
          UPDATE sitges
          SET tipus_pinso_id = $4::integer
          WHERE id = ANY($1::integer[]) AND $4::integer IS NOT NULL
+       ),
+       registra_entrades AS (
+         INSERT INTO entrades_estoc (tipus, sitja_id, data, quantitat, preu_total, registrat_per)
+         SELECT 'sitja', r.id, $5::date, r.quantitat, r.preu_total, $6
+         FROM repartiment r
        )
        SELECT id FROM actualitza_estoc`,
-      [ids, quantitats, preusTotals, params.tipusPinsoId ?? null]
+      [ids, quantitats, preusTotals, params.tipusPinsoId ?? null, params.data, ctx.userId]
     )
     return { nombreActualitzats: rows.length }
   }
@@ -954,18 +972,274 @@ export async function registrarEntradaEstoc(
     ctx,
     `WITH repartiment AS (
        SELECT * FROM UNNEST($1::integer[], $2::decimal[], $3::decimal[]) AS t(id, quantitat, preu_total)
+     ),
+     actualitza_estoc AS (
+       UPDATE magatzems_farratge mf
+       SET estoc_actual_tones = mf.estoc_actual_tones + r.quantitat,
+           preu_mitja_tona = CASE
+             WHEN r.preu_total IS NULL THEN mf.preu_mitja_tona
+             WHEN (mf.estoc_actual_tones + r.quantitat) > 0
+             THEN (mf.estoc_actual_tones * mf.preu_mitja_tona + r.preu_total) / (mf.estoc_actual_tones + r.quantitat)
+             ELSE mf.preu_mitja_tona
+           END
+       FROM repartiment r
+       WHERE mf.id = r.id
+       RETURNING mf.id
+     ),
+     registra_entrades AS (
+       INSERT INTO entrades_estoc (tipus, magatzem_id, data, quantitat, preu_total, registrat_per)
+       SELECT 'magatzem', r.id, $4::date, r.quantitat, r.preu_total, $5
+       FROM repartiment r
      )
-     UPDATE magatzems_farratge mf
-     SET estoc_actual_tones = mf.estoc_actual_tones + r.quantitat,
-         preu_mitja_tona = CASE
-           WHEN (mf.estoc_actual_tones + r.quantitat) > 0
-           THEN (mf.estoc_actual_tones * mf.preu_mitja_tona + r.preu_total) / (mf.estoc_actual_tones + r.quantitat)
-           ELSE mf.preu_mitja_tona
-         END
-     FROM repartiment r
-     WHERE mf.id = r.id
-     RETURNING mf.id`,
-    [ids, quantitats, preusTotals]
+     SELECT id FROM actualitza_estoc`,
+    [ids, quantitats, preusTotals, params.data, ctx.userId]
   )
   return { nombreActualitzats: rows.length }
+}
+
+/**
+ * Llista les entrades d'estoc registrades sense preu ("pendents"),
+ * per mostrar-les a la pestanya Historial amb un botó "Completar preu".
+ *
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function getEntradesPendents(ctx: TenantContext): Promise<EntradaPendent[]> {
+  const rows = await queryTenant<{
+    id: number
+    tipus: 'sitja' | 'magatzem'
+    nomOrigen: string
+    data: string
+    quantitat: string
+  }>(
+    ctx,
+    `SELECT e.id, e.tipus,
+            COALESCE(s.nom, mg.nom) AS "nomOrigen",
+            e.data, e.quantitat
+     FROM entrades_estoc e
+     LEFT JOIN sitges s              ON s.id = e.sitja_id
+     LEFT JOIN magatzems_farratge mg ON mg.id = e.magatzem_id
+     WHERE e.preu_total IS NULL
+     ORDER BY e.data DESC, e.id DESC`
+  )
+  return rows.map((r) => ({
+    id: r.id,
+    tipus: r.tipus,
+    nomOrigen: r.nomOrigen,
+    data: r.data,
+    quantitat: Number(r.quantitat),
+    unitat: r.tipus === 'sitja' ? 'kg' : 'tones',
+  }))
+}
+
+/**
+ * Completa el preu d'una entrada d'estoc pendent: recalcula el preu
+ * mitjà ponderat de la sitja/magatzem incorporant-hi aquesta entrada,
+ * i repercuteix el nou preu al `cost_total` de tots els consums
+ * d'aquell origen registrats des de la data de l'entrada fins ara.
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @param entradaId - Id de l'entrada pendent a completar
+ * @param preuTotal - Preu total pagat per la quantitat d'aquella entrada
+ *
+ * @remarks Aproximació (model no basat en lots): com que l'estoc no
+ * fa seguiment de lots individuals, la fórmula tracta
+ * `estoc_actual - quantitat_entrada` com la part ja valorada al preu
+ * mitjà antic, i hi barreja aquesta entrada al seu preu real —
+ * `GREATEST(..., 0)` evita un pes negatiu si part d'aquest estoc ja
+ * s'ha consumit. És la mateixa aproximació raonable que la resta del
+ * mòdul (mitjana ponderada única, no FIFO).
+ * @remarks L'abast del recàlcul retroactiu (consums des de la data de
+ * l'entrada) és una decisió confirmada amb l'usuari — no es tanca la
+ * porta a consums anteriors a l'entrada, que no podien haver-la fet
+ * servir.
+ * @remarks Llença un error si l'entrada no existeix o ja tenia preu
+ * (evita completar-la dues vegades).
+ * @remarks Control d'accés: Admin i Treballador. Comprovat a l'endpoint.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function completarPreuEntrada(
+  ctx: TenantContext,
+  entradaId: number,
+  preuTotal: number
+): Promise<void> {
+  const entrades = await queryTenant<{
+    tipus: 'sitja' | 'magatzem'
+    sitjaId: number | null
+    magatzemId: number | null
+    quantitat: string
+    data: string
+  }>(
+    ctx,
+    `UPDATE entrades_estoc
+     SET preu_total = $2
+     WHERE id = $1 AND preu_total IS NULL
+     RETURNING tipus, sitja_id AS "sitjaId", magatzem_id AS "magatzemId", quantitat, data`,
+    [entradaId, preuTotal]
+  )
+  if (entrades.length === 0) {
+    throw new Error('Aquesta entrada no existeix o ja té un preu informat')
+  }
+  const entrada = entrades[0]
+  const quantitat = Number(entrada.quantitat)
+
+  if (entrada.tipus === 'sitja') {
+    await queryTenant(
+      ctx,
+      `WITH nou_preu AS (
+         UPDATE sitges
+         SET preu_mitja_kg = CASE
+           WHEN estoc_actual_kg > 0
+           THEN (GREATEST(estoc_actual_kg - $2::decimal, 0) * preu_mitja_kg + $3::decimal) / estoc_actual_kg
+           ELSE preu_mitja_kg
+         END
+         WHERE id = $1
+         RETURNING preu_mitja_kg
+       )
+       UPDATE consums_pinso_nau
+       SET cost_total = kg_consumits * (SELECT preu_mitja_kg FROM nou_preu)
+       WHERE sitge_id = $1 AND data >= $4::date`,
+      [entrada.sitjaId, quantitat, preuTotal, entrada.data]
+    )
+  } else {
+    await queryTenant(
+      ctx,
+      `WITH nou_preu AS (
+         UPDATE magatzems_farratge
+         SET preu_mitja_tona = CASE
+           WHEN estoc_actual_tones > 0
+           THEN (GREATEST(estoc_actual_tones - $2::decimal, 0) * preu_mitja_tona + $3::decimal) / estoc_actual_tones
+           ELSE preu_mitja_tona
+         END
+         WHERE id = $1
+         RETURNING preu_mitja_tona
+       )
+       UPDATE moviments_farratge
+       SET cost_total = (quantitat_kg_real / 1000) * (SELECT preu_mitja_tona FROM nou_preu)
+       WHERE magatzem_id = $1 AND data >= $4::date`,
+      [entrada.magatzemId, quantitat, preuTotal, entrada.data]
+    )
+  }
+}
+
+/**
+ * Edita un consum ja registrat (data i quantitat, en cas d'error),
+ * revertint l'efecte antic sobre l'estoc i aplicant-hi el nou —
+ * `cost_total` es recalcula amb el preu mitjà ACTUAL de l'origen (és
+ * una correcció, no un re-snapshot del moment original).
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @param tipusOrigen - 'sitja' (consums_pinso_nau) o 'magatzem' (moviments_farratge)
+ * @param id - Id del consum a editar
+ * @param params - Nova data/quantitat (i unitat, per a magatzem)
+ *
+ * @remarks NOMÉS data/quantitat/unitat són editables — canviar
+ * l'origen o el destí d'un consum equival a eliminar-lo i tornar-lo a
+ * crear (decisió de disseny, evita haver de repensar la reversió
+ * d'estoc entre dos orígens diferents).
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function actualitzarConsum(
+  ctx: TenantContext,
+  tipusOrigen: 'sitja' | 'magatzem',
+  id: number,
+  params: ActualitzarConsumInput
+): Promise<void> {
+  if (tipusOrigen === 'sitja') {
+    await queryTenant(
+      ctx,
+      `WITH consum_antic AS (
+         SELECT sitge_id, kg_consumits FROM consums_pinso_nau WHERE id = $1
+       ),
+       actualitza_consum AS (
+         UPDATE consums_pinso_nau c
+         SET data = $2, kg_consumits = $3,
+             cost_total = $3::decimal * s.preu_mitja_kg
+         FROM sitges s, consum_antic ca
+         WHERE c.id = $1 AND s.id = ca.sitge_id
+       )
+       UPDATE sitges
+       SET estoc_actual_kg = estoc_actual_kg + (SELECT kg_consumits FROM consum_antic) - $3::decimal
+       WHERE id = (SELECT sitge_id FROM consum_antic)`,
+      [id, params.data, params.quantitat]
+    )
+    return
+  }
+
+  const rows = await queryTenant<{
+    magatzemId: number
+    pesMitjaBalaKg: string | null
+    quantitatKgRealAntic: string
+  }>(
+    ctx,
+    `SELECT mf.magatzem_id AS "magatzemId", m.pes_mitja_bala_kg AS "pesMitjaBalaKg",
+            mf.quantitat_kg_real AS "quantitatKgRealAntic"
+     FROM moviments_farratge mf
+     JOIN magatzems_farratge m ON m.id = mf.magatzem_id
+     WHERE mf.id = $1`,
+    [id]
+  )
+  if (rows.length === 0) return
+  const fila = rows[0]
+  const pesMitjaBalaNum = fila.pesMitjaBalaKg !== null ? Number(fila.pesMitjaBalaKg) : null
+  const unitat = params.unitat ?? 'kg'
+  const kgRealNou = calcularQuantitatEnTones(params.quantitat, unitat, pesMitjaBalaNum) * 1000
+  const tonesAntigues = Number(fila.quantitatKgRealAntic) / 1000
+
+  await queryTenant(
+    ctx,
+    `WITH actualitza_consum AS (
+       UPDATE moviments_farratge mf
+       SET data = $2, quantitat = $3, unitat = $4, quantitat_kg_real = $5,
+           cost_total = ($5::decimal / 1000) * m.preu_mitja_tona
+       FROM magatzems_farratge m
+       WHERE mf.id = $1 AND m.id = mf.magatzem_id
+     )
+     UPDATE magatzems_farratge
+     SET estoc_actual_tones = estoc_actual_tones + $6::decimal - ($5::decimal / 1000)
+     WHERE id = $7`,
+    [id, params.data, params.quantitat, unitat, kgRealNou, tonesAntigues, fila.magatzemId]
+  )
+}
+
+/**
+ * Elimina un consum ja registrat, revertint el seu efecte sobre
+ * l'estoc (torna a sumar la quantitat consumida a l'origen).
+ *
+ * @param ctx - Context del tenant (schema, usuari, rol)
+ * @param tipusOrigen - 'sitja' (consums_pinso_nau) o 'magatzem' (moviments_farratge)
+ * @param id - Id del consum a eliminar
+ *
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function eliminarConsum(
+  ctx: TenantContext,
+  tipusOrigen: 'sitja' | 'magatzem',
+  id: number
+): Promise<void> {
+  if (tipusOrigen === 'sitja') {
+    await queryTenant(
+      ctx,
+      `WITH consum_esborrat AS (
+         DELETE FROM consums_pinso_nau WHERE id = $1
+         RETURNING sitge_id, kg_consumits
+       )
+       UPDATE sitges
+       SET estoc_actual_kg = estoc_actual_kg + (SELECT kg_consumits FROM consum_esborrat)
+       WHERE id = (SELECT sitge_id FROM consum_esborrat)`,
+      [id]
+    )
+    return
+  }
+
+  await queryTenant(
+    ctx,
+    `WITH consum_esborrat AS (
+       DELETE FROM moviments_farratge WHERE id = $1
+       RETURNING magatzem_id, quantitat_kg_real
+     )
+     UPDATE magatzems_farratge
+     SET estoc_actual_tones = estoc_actual_tones + (SELECT quantitat_kg_real FROM consum_esborrat) / 1000
+     WHERE id = (SELECT magatzem_id FROM consum_esborrat)`,
+    [id]
+  )
 }

@@ -106,17 +106,34 @@ export const actualitzarMagatzemSchema = crearMagatzemSchema.omit({ ubicacioId: 
 
 export const registrarEntradaEstocSchema = z.object({
   tipus: z.enum(['sitja', 'magatzem']),
+  data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format AAAA-MM-DD'),
   repartiment: z
     .array(
       z.object({
         id: z.number().int().positive(),
         quantitat: z.number().positive({ message: 'La quantitat ha de ser superior a 0' }),
-        /** Cost total pagat per aquesta quantitat (agost 2026). 0 per defecte si es desconeix el preu. */
+        /** Cost total pagat per aquesta quantitat (agost 2026). Si no s'informa, queda pendent (NO es tracta com 0). */
         preuTotal: z.number().nonnegative({ message: 'El preu no pot ser negatiu' }).optional(),
       })
     )
     .min(1, 'Cal repartir la quantitat en almenys un magatzem'),
   tipusPinsoId: z.number().int().positive().optional(),
+})
+
+/** Completar el preu d'una entrada d'estoc registrada sense preu ("pendent"). */
+export const completarPreuEntradaSchema = z.object({
+  preuTotal: z.number().positive({ message: 'El preu ha de ser superior a 0' }),
+})
+
+/**
+ * Editar un consum ja registrat (pinso o farratge), en cas d'error.
+ * @remarks NOMÉS data/quantitat/unitat — canviar l'origen o el destí
+ * equival a eliminar-lo i tornar-lo a crear (decisió de disseny).
+ */
+export const actualitzarConsumSchema = z.object({
+  data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format AAAA-MM-DD'),
+  quantitat: z.number().positive({ message: 'La quantitat ha de ser superior a 0' }),
+  unitat: z.enum(['kg', 'Tones', 'Unitats']).optional(),
 })
 
 export type RegistrarConsumInput = z.infer<typeof registrarConsumSchema>
@@ -128,3 +145,5 @@ export type ActualitzarSitjaInput = z.infer<typeof actualitzarSitjaSchema>
 export type CrearMagatzemInput = z.infer<typeof crearMagatzemSchema>
 export type ActualitzarMagatzemInput = z.infer<typeof actualitzarMagatzemSchema>
 export type RegistrarEntradaEstocInput = z.infer<typeof registrarEntradaEstocSchema>
+export type CompletarPreuEntradaInput = z.infer<typeof completarPreuEntradaSchema>
+export type ActualitzarConsumInput = z.infer<typeof actualitzarConsumSchema>

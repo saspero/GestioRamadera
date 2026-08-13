@@ -180,7 +180,31 @@ export type FilaEntradaEstoc = {
 /** Payload per registrar una entrada d'estoc repartida entre diversos silos/magatzems. */
 export type RegistrarEntradaEstocInput = {
   tipus: TipusOrigen
+  data: string
   repartiment: FilaEntradaEstoc[]
   /** Només aplicable si tipus === 'sitja'. Si s'informa, s'aplica a totes les sitges del repartiment. */
   tipusPinsoId?: number
+}
+
+/**
+ * Entrada d'estoc registrada sense preu ("pendent"), per mostrar-la a
+ * "Entrades pendents de preu" amb un botó per completar-lo.
+ * @remarks Un cop completada, repercuteix el preu al preu mitjà
+ * ponderat de la sitja/magatzem i als consums ja registrats des de
+ * `data` (veure completarPreuEntrada, src/lib/db/queries/logistica.ts).
+ */
+export type EntradaPendent = {
+  id: number
+  tipus: TipusOrigen
+  nomOrigen: string
+  data: string
+  quantitat: number
+  unitat: 'kg' | 'tones'
+}
+
+/** Payload per editar un consum ja registrat (data/quantitat/unitat), en cas d'error. */
+export type ActualitzarConsumInput = {
+  data: string
+  quantitat: number
+  unitat?: UnitatMesura
 }
