@@ -185,8 +185,10 @@ export type MagatzemFarratge = {
 export type FilaEntradaEstoc = {
   id: number
   quantitat: number
-  /** Cost total pagat per aquesta quantitat en aquest repartiment (agost 2026). 0 si es desconeix. */
+  /** Cost total pagat per aquesta quantitat en aquest repartiment (agost 2026). Si no s'informa, queda pendent (completable més tard). */
   preuTotal?: number
+  /** Nombre de bales d'aquesta entrada concreta (agost 2026), opcional — típicament per a magatzems de tipus "Palla". Purament informatiu. */
+  nombreBales?: number
 }
 
 /** Payload per registrar una entrada d'estoc repartida entre diversos silos/magatzems. */

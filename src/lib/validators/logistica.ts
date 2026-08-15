@@ -117,6 +117,8 @@ export const registrarEntradaEstocSchema = z.object({
         quantitat: z.number().positive({ message: 'La quantitat ha de ser superior a 0' }),
         /** Cost total pagat per aquesta quantitat (agost 2026). Si no s'informa, queda pendent (NO es tracta com 0). */
         preuTotal: z.number().nonnegative({ message: 'El preu no pot ser negatiu' }).optional(),
+        /** Nombre de bales d'aquesta entrada (agost 2026), opcional — típicament per a magatzems de tipus "Palla". */
+        nombreBales: z.number().positive({ message: 'El nombre de bales ha de ser superior a 0' }).optional(),
       })
     )
     .min(1, 'Cal repartir la quantitat en almenys un magatzem'),

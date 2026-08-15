@@ -939,13 +939,14 @@ export async function registrarEntradaEstoc(
   params: {
     tipus: 'sitja' | 'magatzem'
     data: string
-    repartiment: { id: number; quantitat: number; preuTotal?: number }[]
+    repartiment: { id: number; quantitat: number; preuTotal?: number; nombreBales?: number }[]
     tipusPinsoId?: number
   }
 ): Promise<{ nombreActualitzats: number }> {
   const ids = params.repartiment.map((r) => r.id)
   const quantitats = params.repartiment.map((r) => r.quantitat)
   const preusTotals = params.repartiment.map((r) => r.preuTotal ?? null)
+  const nombresBales = params.repartiment.map((r) => r.nombreBales ?? null)
 
   if (params.tipus === 'sitja') {
     const rows = await queryTenant<{ id: number }>(
@@ -985,7 +986,8 @@ export async function registrarEntradaEstoc(
   const rows = await queryTenant<{ id: number }>(
     ctx,
     `WITH repartiment AS (
-       SELECT * FROM UNNEST($1::integer[], $2::decimal[], $3::decimal[]) AS t(id, quantitat, preu_total)
+       SELECT * FROM UNNEST($1::integer[], $2::decimal[], $3::decimal[], $6::decimal[])
+         AS t(id, quantitat, preu_total, nombre_bales)
      ),
      actualitza_estoc AS (
        UPDATE magatzems_farratge mf
@@ -1001,12 +1003,12 @@ export async function registrarEntradaEstoc(
        RETURNING mf.id
      ),
      registra_entrades AS (
-       INSERT INTO entrades_estoc (tipus, magatzem_id, data, quantitat, preu_total, registrat_per)
-       SELECT 'magatzem', r.id, $4::date, r.quantitat, r.preu_total, $5
+       INSERT INTO entrades_estoc (tipus, magatzem_id, data, quantitat, preu_total, nombre_bales, registrat_per)
+       SELECT 'magatzem', r.id, $4::date, r.quantitat, r.preu_total, r.nombre_bales, $5
        FROM repartiment r
      )
      SELECT id FROM actualitza_estoc`,
-    [ids, quantitats, preusTotals, params.data, ctx.userId]
+    [ids, quantitats, preusTotals, params.data, ctx.userId, nombresBales]
   )
   return { nombreActualitzats: rows.length }
 }

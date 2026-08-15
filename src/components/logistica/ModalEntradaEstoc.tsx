@@ -14,7 +14,7 @@ type ModalEntradaEstocProps = {
   onRegistrat: () => void
 }
 
-type FilaRepartiment = { id: number | ''; quantitat: string; preuTotal: string }
+type FilaRepartiment = { id: number | ''; quantitat: string; preuTotal: string; nombreBales: string }
 
 /**
  * Modal per registrar una entrada d'estoc repartida manualment entre
@@ -54,12 +54,18 @@ type FilaRepartiment = { id: number | ''; quantitat: string; preuTotal: string }
  * @remarks Data (agost 2026): seleccionable, per defecte avui —
  * permet registrar una entrada que va arribar fa uns dies. Cada fila
  * del repartiment queda datada a `entrades_estoc`.
+ * @remarks Nombre de bales (agost 2026): camp addicional opcional per
+ * fila, només visible quan el magatzem triat és de tipus "Palla" —
+ * purament informatiu d'aquella entrada concreta, no afecta l'estoc
+ * ni el cost (que segueixen calculant-se en tones).
  */
 export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocProps) {
   const queryClient = useQueryClient()
   const [tipus, setTipus] = useState<TipusOrigen>('sitja')
   const [data, setData] = useState(new Date().toISOString().slice(0, 10))
-  const [files, setFiles] = useState<FilaRepartiment[]>([{ id: '', quantitat: '', preuTotal: '' }])
+  const [files, setFiles] = useState<FilaRepartiment[]>([
+    { id: '', quantitat: '', preuTotal: '', nombreBales: '' },
+  ])
 
   const { data: sitges = [] } = useQuery<Sitja[]>({
     queryKey: queryKeys.logistica.sitges,
@@ -82,7 +88,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
 
   function handleTipusChange(nouTipus: TipusOrigen) {
     setTipus(nouTipus)
-    setFiles([{ id: '', quantitat: '', preuTotal: '' }])
+    setFiles([{ id: '', quantitat: '', preuTotal: '', nombreBales: '' }])
     setTipusPinsoId('')
   }
 
@@ -93,11 +99,17 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
   }
 
   function afegirFila() {
-    setFiles((prev) => [...prev, { id: '', quantitat: '', preuTotal: '' }])
+    setFiles((prev) => [...prev, { id: '', quantitat: '', preuTotal: '', nombreBales: '' }])
   }
 
   function eliminarFila(idx: number) {
     setFiles((prev) => prev.filter((_, i) => i !== idx))
+  }
+
+  /** Nombre de bales només té sentit per a magatzems de tipus "Palla" — purament informatiu, no afecta estoc/cost. */
+  function esMagatzemDePalla(id: number | ''): boolean {
+    if (tipus !== 'magatzem' || id === '') return false
+    return magatzems.find((m) => m.id === id)?.nomTipusMagatzem === 'Palla'
   }
 
   const filesValides = files.filter((f) => f.id !== '' && f.quantitat.trim() !== '' && Number(f.quantitat) > 0)
@@ -117,6 +129,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
             id: Number(f.id),
             quantitat: Number(f.quantitat),
             preuTotal: f.preuTotal.trim() ? Number(f.preuTotal) : undefined,
+            nombreBales: esMagatzemDePalla(f.id) && f.nombreBales.trim() ? Number(f.nombreBales) : undefined,
           })),
           tipusPinsoId: tipus === 'sitja' && tipusPinsoId ? Number(tipusPinsoId) : undefined,
         }),
@@ -210,45 +223,59 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
           </label>
           <div className="space-y-2">
             {files.map((f, idx) => (
-              <div key={idx} className="flex gap-2 items-center">
-                <select
-                  value={f.id}
-                  onChange={(e) => actualitzarFila(idx, 'id', e.target.value)}
-                  className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-base"
-                  disabled={mutacio.isPending}
-                >
-                  <option value="">Selecciona {tipus === 'sitja' ? 'una sitja' : 'un magatzem'}</option>
-                  {opcions.map((o) => (
-                    <option key={o.id} value={o.id}>{o.etiqueta}</option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={f.quantitat}
-                  onChange={(e) => actualitzarFila(idx, 'quantitat', e.target.value)}
-                  placeholder={unitatLabel}
-                  className="w-28 px-3 py-2 border border-gray-300 rounded-lg text-base"
-                  disabled={mutacio.isPending}
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  value={f.preuTotal}
-                  onChange={(e) => actualitzarFila(idx, 'preuTotal', e.target.value)}
-                  placeholder="Preu pagat (€)"
-                  className="w-32 px-3 py-2 border border-gray-300 rounded-lg text-base"
-                  disabled={mutacio.isPending}
-                />
-                <button
-                  type="button"
-                  onClick={() => eliminarFila(idx)}
-                  disabled={files.length === 1 || mutacio.isPending}
-                  className="p-2 text-gray-400 hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed"
-                  aria-label="Eliminar fila"
-                >
-                  <Trash2 size={18} />
-                </button>
+              <div key={idx} className="space-y-1">
+                <div className="flex gap-2 items-center">
+                  <select
+                    value={f.id}
+                    onChange={(e) => actualitzarFila(idx, 'id', e.target.value)}
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-base"
+                    disabled={mutacio.isPending}
+                  >
+                    <option value="">Selecciona {tipus === 'sitja' ? 'una sitja' : 'un magatzem'}</option>
+                    {opcions.map((o) => (
+                      <option key={o.id} value={o.id}>{o.etiqueta}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={f.quantitat}
+                    onChange={(e) => actualitzarFila(idx, 'quantitat', e.target.value)}
+                    placeholder={unitatLabel}
+                    className="w-28 px-3 py-2 border border-gray-300 rounded-lg text-base"
+                    disabled={mutacio.isPending}
+                  />
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={f.preuTotal}
+                    onChange={(e) => actualitzarFila(idx, 'preuTotal', e.target.value)}
+                    placeholder="Preu pagat (€)"
+                    className="w-32 px-3 py-2 border border-gray-300 rounded-lg text-base"
+                    disabled={mutacio.isPending}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => eliminarFila(idx)}
+                    disabled={files.length === 1 || mutacio.isPending}
+                    className="p-2 text-gray-400 hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                    aria-label="Eliminar fila"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+                {esMagatzemDePalla(f.id) && (
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={f.nombreBales}
+                    onChange={(e) => actualitzarFila(idx, 'nombreBales', e.target.value)}
+                    placeholder="Nombre de bales (opcional)"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+                    disabled={mutacio.isPending}
+                  />
+                )}
               </div>
             ))}
           </div>
