@@ -63,8 +63,13 @@ export async function getTotalAnimals(ctx: TenantContext): Promise<TotalAnimalsB
  * @remarks Control d'accés: visible per als 3 rols — informació
  * operativa sense dades econòmiques ni sanitàries.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ * @remarks Límit (agost 2026): només es retornen els `limit` lots amb
+ * l'entrada més recent (MIN(data_entrada) descendent) — abans es
+ * retornaven tots, ordenats alfabèticament. Únic consumidor: el
+ * Dashboard (GET /api/dashboard), que ara mostra només els 5 més
+ * recents amb un enllaç al mòdul Lots per veure la resta.
  */
-export async function getLotsActius(ctx: TenantContext): Promise<LotActiuBlock[]> {
+export async function getLotsActius(ctx: TenantContext, limit = 5): Promise<LotActiuBlock[]> {
   const rows = await queryTenant<{
     lotId: number
     nomLot: string
@@ -121,8 +126,10 @@ export async function getLotsActius(ctx: TenantContext): Promise<LotActiuBlock[]
     LEFT JOIN animals_per_zona apz ON apz.zona_id = apl.zona_id
     LEFT JOIN consum_per_zona cpz  ON cpz.zona_id = apl.zona_id
     GROUP BY apl.lot_id, apl.nom_lot, apz.total_animals_zona, cpz.kg_totals
-    ORDER BY apl.nom_lot
-    `
+    ORDER BY MIN(apl.data_entrada) DESC
+    LIMIT $1
+    `,
+    [limit]
   )
 
   return rows.map((r) => ({

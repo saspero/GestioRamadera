@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
     if (ctx.rol === 'Admin' || ctx.rol === 'Veterinari') {
       const [animalsEnSupressio, ultimesBaixes, distribucioSalut] = await Promise.all([
         getAnimalsEnSupressio(ctx),
-        getUltimesBaixes(ctx),
+        getUltimesBaixes(ctx, 5),
         getDistribucioSalut(ctx),
       ])
       response.animalsEnSupressio = animalsEnSupressio

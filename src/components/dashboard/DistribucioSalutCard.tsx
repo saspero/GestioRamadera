@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { HeartPulse } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
 import type { DistribucioSalutBlock } from '@/types/dashboard'
@@ -18,16 +19,21 @@ const COLORS_ESTAT: Record<DistribucioSalutBlock['estatSalut'], string> = {
  *
  * @remarks Control d'accés: visible per Admin i Veterinari, filtrat
  * prèviament al backend (àmbit sanitari).
+ * @remarks Títol-enllaç (agost 2026): el títol porta al mòdul Animals
+ * (estat_salut és un camp de la fitxa de l'animal).
  */
 export function DistribucioSalutCard({ dades }: { dades: DistribucioSalutBlock[] }) {
   const total = dades.reduce((sum, d) => sum + d.total, 0)
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4">
-      <h2 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+      <Link
+        href="/animals"
+        className="font-semibold text-gray-900 mb-3 flex items-center gap-2 w-fit hover:text-primary-700 hover:underline"
+      >
         <HeartPulse size={18} aria-hidden="true" />
         Estat de salut dels animals
-      </h2>
+      </Link>
       {total === 0 ? (
         <p className="text-sm text-gray-500">No hi ha animals actius registrats.</p>
       ) : (

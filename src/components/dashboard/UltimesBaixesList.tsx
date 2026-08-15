@@ -1,23 +1,30 @@
+import Link from 'next/link'
 import { Archive } from 'lucide-react'
 import { formatDate } from '@/lib/format'
 import type { BaixaRecentBlock } from '@/types/dashboard'
 
 /**
- * Llista de les baixes (vendes i morts) més recents.
+ * Llista de les 5 baixes (vendes i morts) més recents (veure
+ * getUltimesBaixes(ctx, 5) a src/app/api/dashboard/route.ts).
  *
  * @param props.dades - Array de baixes recents, ja ordenades per data descendent
  * @returns Llista amb les baixes, o missatge si no n'hi ha cap
  *
  * @remarks Control d'accés: visible per Admin i Veterinari, filtrat
  * prèviament al backend, coherent amb l'accés al mòdul d'Arxiu.
+ * @remarks Títol-enllaç (agost 2026): el títol porta sempre al mòdul
+ * Arxiu, per veure l'històric complet.
  */
 export function UltimesBaixesList({ dades }: { dades: BaixaRecentBlock[] }) {
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4">
-      <h2 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+      <Link
+        href="/arxiu"
+        className="font-semibold text-gray-900 mb-3 flex items-center gap-2 w-fit hover:text-primary-700 hover:underline"
+      >
         <Archive size={18} aria-hidden="true" />
         Últimes baixes
-      </h2>
+      </Link>
       {dades.length === 0 ? (
         <p className="text-sm text-gray-500">Cap baixa registrada recentment.</p>
       ) : (

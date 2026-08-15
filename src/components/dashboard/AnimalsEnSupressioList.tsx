@@ -13,30 +13,24 @@ const LIMIT_VISIBLE = 5
  *
  * @remarks Control d'accés: visible per Admin i Veterinari, filtrat
  * prèviament al backend (àmbit sanitari).
- * @remarks Només es mostren els primers 5; si n'hi ha més, el títol
- * esdevé un enllaç cap al llistat d'Animals amb el filtre "En
- * supressió" ja aplicat (?filtre=supressio).
+ * @remarks Només es mostren els primers 5. El títol és sempre un
+ * enllaç cap al llistat d'Animals amb el filtre "En supressió" ja
+ * aplicat (?filtre=supressio) — abans només ho era quan n'hi havia
+ * més de 5 (agost 2026: ara tots els títols del Dashboard enllacen
+ * sempre al seu mòdul).
  */
 export function AnimalsEnSupressioList({ dades }: { dades: AnimalEnSupressioBlock[] }) {
   const visibles = dades.slice(0, LIMIT_VISIBLE)
-  const hiHaMes = dades.length > LIMIT_VISIBLE
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4">
-      {hiHaMes ? (
-        <Link
-          href="/animals?filtre=supressio"
-          className="font-semibold text-gray-900 mb-3 flex items-center gap-2 hover:text-primary-700 hover:underline w-fit"
-        >
-          <ShieldAlert size={18} aria-hidden="true" />
-          Animals en període de supressió
-        </Link>
-      ) : (
-        <h2 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-          <ShieldAlert size={18} aria-hidden="true" />
-          Animals en període de supressió
-        </h2>
-      )}
+      <Link
+        href="/animals?filtre=supressio"
+        className="font-semibold text-gray-900 mb-3 flex items-center gap-2 hover:text-primary-700 hover:underline w-fit"
+      >
+        <ShieldAlert size={18} aria-hidden="true" />
+        Animals en període de supressió
+      </Link>
       {dades.length === 0 ? (
         <p className="text-sm text-gray-500">Cap animal amb bloqueig comercial actiu.</p>
       ) : (

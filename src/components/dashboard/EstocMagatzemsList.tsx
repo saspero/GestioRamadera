@@ -1,6 +1,9 @@
+import Link from 'next/link'
 import { Warehouse } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
 import type { EstocMagatzemBlock } from '@/types/dashboard'
+
+const LIMIT_VISIBLE = 5
 
 const COLORS_ALERTA: Record<EstocMagatzemBlock['estatAlerta'], string> = {
   Normal: 'bg-green-100 text-green-700',
@@ -19,7 +22,8 @@ const ETIQUETES_ALERTA: Record<EstocMagatzemBlock['estatAlerta'], string> = {
  * amb % d'ocupació i indicador visual de l'estat d'alerta.
  *
  * @param props.dades - Array de blocs d'estoc de magatzem, ja ordenat
- * de més buit a més ple pel backend (getEstocMagatzems)
+ * de més buit a més ple pel backend (getEstocMagatzems) — es mostren
+ * només els 5 primers (els que s'acabaran abans)
  * @returns Llista responsive amb l'estoc, o missatge si no n'hi ha cap
  *
  * @remarks % d'ocupació (agost 2026, Bloc 5): dades.percentatgeOcupacio
@@ -27,12 +31,21 @@ const ETIQUETES_ALERTA: Record<EstocMagatzemBlock['estatAlerta'], string> = {
  * — en aquest cas es mostra només l'estoc, sense barra ni percentatge.
  * @remarks Control d'accés: visible per Admin i Treballador, filtrat
  * prèviament al backend (Veterinari no hi té accés).
+ * @remarks Títol-enllaç i límit (agost 2026): el títol porta sempre al
+ * mòdul Magatzems; només es mostren els 5 primers de la llista ja
+ * ordenada per % d'ocupació ascendent (getEstocMagatzems), que
+ * n'és la millor aproximació disponible a "s'acabaran primer" sense
+ * un càlcul de ritme de consum.
  */
 export function EstocMagatzemsList({ dades }: { dades: EstocMagatzemBlock[] }) {
+  const visibles = dades.slice(0, LIMIT_VISIBLE)
+
   if (dades.length === 0) {
     return (
       <div className="bg-white rounded-lg border border-gray-200 p-4">
-        <h2 className="font-semibold text-gray-900 mb-2">Estoc de magatzems</h2>
+        <Link href="/logistica" className="font-semibold text-gray-900 mb-2 block w-fit hover:text-primary-700 hover:underline">
+          Estoc de magatzems
+        </Link>
         <p className="text-sm text-gray-500">No hi ha magatzems actius configurats.</p>
       </div>
     )
@@ -40,12 +53,15 @@ export function EstocMagatzemsList({ dades }: { dades: EstocMagatzemBlock[] }) {
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4">
-      <h2 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+      <Link
+        href="/logistica"
+        className="font-semibold text-gray-900 mb-3 flex items-center gap-2 w-fit hover:text-primary-700 hover:underline"
+      >
         <Warehouse size={18} aria-hidden="true" />
         Estoc de magatzems
-      </h2>
+      </Link>
       <ul className="space-y-2">
-        {dades.map((m) => (
+        {visibles.map((m) => (
           <li key={`${m.tipus}-${m.id}`} className="flex items-center justify-between text-sm gap-3">
             <span className="text-gray-700 truncate">{m.nom}</span>
             <div className="flex items-center gap-2 shrink-0">

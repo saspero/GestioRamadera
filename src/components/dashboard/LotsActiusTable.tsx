@@ -1,8 +1,10 @@
+import Link from 'next/link'
 import { formatNumber } from '@/lib/format'
 import type { LotActiuBlock } from '@/types/dashboard'
 
 /**
- * Taula de resum dels lots actius: nombre d'animals, dies transcorreguts
+ * Taula de resum dels lots actius (només els 5 amb l'entrada més
+ * recent — veure getLotsActius): nombre d'animals, dies transcorreguts
  * des de l'entrada a la granja dels seus animals i consum mitjà de
  * pinso (repartiment proporcional per animal actiu a la zona, veure
  * documentació de getLotsActius a src/lib/db/queries/dashboard.ts).
@@ -12,12 +14,16 @@ import type { LotActiuBlock } from '@/types/dashboard'
  *
  * @remarks Control d'accés: visible per als 3 rols (Admin, Veterinari,
  * Treballador), filtrat prèviament al backend.
+ * @remarks Títol-enllaç (agost 2026): el títol porta sempre al mòdul
+ * Lots, per veure'ls tots (aquí només es mostren els 5 més recents).
  */
 export function LotsActiusTable({ dades }: { dades: LotActiuBlock[] }) {
   if (dades.length === 0) {
     return (
       <div className="bg-white rounded-lg border border-gray-200 p-4">
-        <h2 className="font-semibold text-gray-900 mb-2">Lots actius</h2>
+        <Link href="/lots" className="font-semibold text-gray-900 mb-2 block w-fit hover:text-primary-700 hover:underline">
+          Lots actius
+        </Link>
         <p className="text-sm text-gray-500">No hi ha lots actius actualment.</p>
       </div>
     )
@@ -25,7 +31,9 @@ export function LotsActiusTable({ dades }: { dades: LotActiuBlock[] }) {
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4">
-      <h2 className="font-semibold text-gray-900 mb-3">Lots actius</h2>
+      <Link href="/lots" className="font-semibold text-gray-900 mb-3 block w-fit hover:text-primary-700 hover:underline">
+        Lots actius
+      </Link>
       <div className="overflow-x-auto -mx-4 px-4">
         <table className="w-full text-sm">
           <thead>
