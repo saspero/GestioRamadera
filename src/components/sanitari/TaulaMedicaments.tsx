@@ -52,7 +52,7 @@ export function TaulaMedicaments({
             <th className="px-4 py-2 font-medium">Lot</th>
             <th className="px-4 py-2 font-medium text-right">Unitats</th>
             <th className="px-4 py-2 font-medium text-right">Total estoc</th>
-            <th className="px-4 py-2 font-medium text-right">Preu</th>
+            <th className="px-4 py-2 font-medium text-right">Preu/unitat</th>
             <th className="px-4 py-2 font-medium text-right">Dies supressió</th>
             {potEditar && <th className="px-4 py-2 font-medium"></th>}
           </tr>

@@ -135,6 +135,29 @@ export function ModalAplicarTractament({
     onError: (err) => toastError(err, 'Error en aplicar el tractament'),
   })
 
+  /**
+   * Si l'error de la mutació és per estoc insuficient del lot
+   * seleccionat, proposa altres lots del mateix medicament del
+   * catàleg amb prou estoc — l'usuari confirma manualment canviant
+   * de lot i tornant a prémer "Aplicar tractament" (no s'aplica mai
+   * automàticament, per mantenir el model d'un tractament = un lot).
+   */
+  const missatgeError = mutacio.error instanceof Error ? mutacio.error.message : null
+  const esErrorEstocInsuficient = !!missatgeError && missatgeError.includes('disponibles de')
+  const dosiRequerida = esErrorEstocInsuficient
+    ? Number(missatgeError!.match(/calen ([\d.,]+)/)?.[1]?.replace(',', '.') ?? NaN)
+    : NaN
+  const medicamentActual = medicaments.find((m) => m.id === medicamentId)
+  const lotsAlternatius =
+    esErrorEstocInsuficient && medicamentActual && !Number.isNaN(dosiRequerida)
+      ? medicaments.filter(
+          (m) =>
+            m.medicamentCatalegId === medicamentActual.medicamentCatalegId &&
+            m.id !== medicamentActual.id &&
+            m.quantitatEstocTotal >= dosiRequerida
+        )
+      : []
+
   const peu = (
     <ModalAccions
       onCancelar={onTancar}
@@ -283,9 +306,29 @@ export function ModalAplicarTractament({
         </div>
 
         {mutacio.isError && (
-          <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-md px-3 py-2">
-            {mutacio.error instanceof Error ? mutacio.error.message : 'Error desconegut'}
-          </p>
+          <div className="space-y-2">
+            <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-md px-3 py-2">
+              {missatgeError ?? 'Error desconegut'}
+            </p>
+            {lotsAlternatius.length > 0 && (
+              <div className="text-sm bg-amber-50 rounded-md px-3 py-2 space-y-1.5">
+                <p className="text-amber-800">Altres lots d&apos;aquest medicament amb prou estoc:</p>
+                {lotsAlternatius.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      handleMedicamentChange(m.id)
+                      mutacio.reset()
+                    }}
+                    className="w-full text-left px-2 py-1.5 rounded-md bg-white border border-amber-200 hover:bg-amber-100"
+                  >
+                    Lot {m.lot} — {m.quantitatEstocTotal} {m.unitatContingut} disponibles
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </div>
     </Modal>

@@ -113,6 +113,9 @@ export function ModalImportarMedicaments({
             nombre_unitats, unitat_paquet, quantitat_per_unitat, unitat_contingut,
             posologia, preu, dies_supressio
           </p>
+          <p className="text-xs text-gray-400 mb-4">
+            La columna &quot;preu&quot; és el preu d&apos;una sola unitat (ampolla/sobre), no el total de la fila.
+          </p>
           <input
             ref={inputFileRef}
             type="file"
@@ -149,7 +152,7 @@ export function ModalImportarMedicaments({
                   <th className="px-3 py-2 font-medium">Lot</th>
                   <th className="px-3 py-2 font-medium">Unitats</th>
                   <th className="px-3 py-2 font-medium">Contingut/unitat</th>
-                  <th className="px-3 py-2 font-medium">Preu</th>
+                  <th className="px-3 py-2 font-medium">Preu/unitat</th>
                   <th className="px-3 py-2 font-medium">Supressió</th>
                   <th className="px-3 py-2 font-medium">Estat</th>
                 </tr>

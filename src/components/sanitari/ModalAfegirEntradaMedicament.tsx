@@ -236,7 +236,9 @@ export function ModalAfegirEntradaMedicament({
         )}
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Preu de compra (€) *</label>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Preu per {unitatPaquet.trim() || 'unitat'} (€) *
+          </label>
           <input
             type="number"
             step="0.01"
@@ -246,6 +248,14 @@ export function ModalAfegirEntradaMedicament({
             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
             disabled={mutacio.isPending}
           />
+          <p className="text-xs text-gray-400 mt-1">
+            Preu d&apos;una sola unitat (una ampolla, un sobre...) — NO el total pagat per tota l&apos;entrada.
+          </p>
+          {preuCompra.trim() && nombreUnitats.trim() && (
+            <p className="text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2 mt-2">
+              Total d&apos;aquesta entrada: {nombreUnitats} × {preuCompra} € = {(Number(nombreUnitats) * Number(preuCompra)).toLocaleString('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+            </p>
+          )}
         </div>
 
         {mutacio.isError && (
