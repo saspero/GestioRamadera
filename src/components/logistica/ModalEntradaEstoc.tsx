@@ -14,7 +14,14 @@ type ModalEntradaEstocProps = {
   onRegistrat: () => void
 }
 
-type FilaRepartiment = { id: number | ''; quantitat: string; preuTotal: string; nombreBales: string }
+type FilaRepartiment = {
+  id: number | ''
+  quantitat: string
+  preuValor: string
+  /** 'total' = preuValor és el cost total de la fila; 'unitat' = preu per kg/tona, es multiplica per la quantitat en confirmar. */
+  preuMode: 'total' | 'unitat'
+  nombreBales: string
+}
 
 /**
  * Modal per registrar una entrada d'estoc repartida manualment entre
@@ -51,6 +58,12 @@ type FilaRepartiment = { id: number | ''; quantitat: string; preuTotal: string; 
  * mitjà ponderat de la sitja/magatzem. Deixar-lo buit el deixa
  * "pendent" (FIX agost 2026: ja NO equival a 0) — completable més
  * tard des de "Entrades pendents de preu" a la pestanya Historial.
+ * @remarks Preu per unitat (agost 2026): el preu de cada fila es pot
+ * introduir com a total de la fila o com a preu per kg/tona
+ * (`preuMode`) — en confirmar, si el mode és "unitat" es multiplica
+ * pel valor de `quantitat` abans d'enviar `preuTotal` al servidor
+ * (que sempre espera el total, per al càlcul del preu mitjà
+ * ponderat).
  * @remarks Data (agost 2026): seleccionable, per defecte avui —
  * permet registrar una entrada que va arribar fa uns dies. Cada fila
  * del repartiment queda datada a `entrades_estoc`.
@@ -64,7 +77,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
   const [tipus, setTipus] = useState<TipusOrigen>('sitja')
   const [data, setData] = useState(new Date().toISOString().slice(0, 10))
   const [files, setFiles] = useState<FilaRepartiment[]>([
-    { id: '', quantitat: '', preuTotal: '', nombreBales: '' },
+    { id: '', quantitat: '', preuValor: '', preuMode: 'total', nombreBales: '' },
   ])
 
   const { data: sitges = [] } = useQuery<Sitja[]>({
@@ -88,7 +101,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
 
   function handleTipusChange(nouTipus: TipusOrigen) {
     setTipus(nouTipus)
-    setFiles([{ id: '', quantitat: '', preuTotal: '', nombreBales: '' }])
+    setFiles([{ id: '', quantitat: '', preuValor: '', preuMode: 'total', nombreBales: '' }])
     setTipusPinsoId('')
   }
 
@@ -98,8 +111,13 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
     )
   }
 
+  /** Canvia el mode de preu d'una fila (total / per unitat) — es buida el valor per evitar interpretar-lo malament. */
+  function canviarPreuMode(idx: number, mode: FilaRepartiment['preuMode']) {
+    setFiles((prev) => prev.map((f, i) => (i === idx ? { ...f, preuMode: mode, preuValor: '' } : f)))
+  }
+
   function afegirFila() {
-    setFiles((prev) => [...prev, { id: '', quantitat: '', preuTotal: '', nombreBales: '' }])
+    setFiles((prev) => [...prev, { id: '', quantitat: '', preuValor: '', preuMode: 'total', nombreBales: '' }])
   }
 
   function eliminarFila(idx: number) {
@@ -115,6 +133,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
   const filesValides = files.filter((f) => f.id !== '' && f.quantitat.trim() !== '' && Number(f.quantitat) > 0)
   const totalRepartit = filesValides.reduce((acc, f) => acc + Number(f.quantitat), 0)
   const unitatLabel = tipus === 'sitja' ? 'kg' : 'tones'
+  const unitatPreuLabel = tipus === 'sitja' ? 'kg' : 'tona'
   const potConfirmar = filesValides.length > 0
 
   const mutacio = useMutation({
@@ -128,7 +147,11 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
           repartiment: filesValides.map((f) => ({
             id: Number(f.id),
             quantitat: Number(f.quantitat),
-            preuTotal: f.preuTotal.trim() ? Number(f.preuTotal) : undefined,
+            preuTotal: f.preuValor.trim()
+              ? f.preuMode === 'unitat'
+                ? Number(f.preuValor) * Number(f.quantitat)
+                : Number(f.preuValor)
+              : undefined,
             nombreBales: esMagatzemDePalla(f.id) && f.nombreBales.trim() ? Number(f.nombreBales) : undefined,
           })),
           tipusPinsoId: tipus === 'sitja' && tipusPinsoId ? Number(tipusPinsoId) : undefined,
@@ -219,7 +242,7 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Repartiment ({unitatLabel})
-            <span className="font-normal text-gray-400"> — el preu pagat és opcional, deixa-ho buit si es desconeix (es podrà completar més tard)</span>
+            <span className="font-normal text-gray-400"> — el preu és opcional (es podrà completar més tard) i es pot indicar com a total o com a preu per {unitatPreuLabel}</span>
           </label>
           <div className="space-y-2">
             {files.map((f, idx) => (
@@ -248,12 +271,30 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
                   <input
                     type="number"
                     step="0.01"
-                    value={f.preuTotal}
-                    onChange={(e) => actualitzarFila(idx, 'preuTotal', e.target.value)}
-                    placeholder="Preu pagat (€)"
-                    className="w-32 px-3 py-2 border border-gray-300 rounded-lg text-base"
+                    value={f.preuValor}
+                    onChange={(e) => actualitzarFila(idx, 'preuValor', e.target.value)}
+                    placeholder={f.preuMode === 'unitat' ? `€/${unitatPreuLabel}` : 'Preu total (€)'}
+                    className="w-28 px-3 py-2 border border-gray-300 rounded-lg text-base"
                     disabled={mutacio.isPending}
                   />
+                  <div className="flex rounded-lg border border-gray-300 overflow-hidden shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => canviarPreuMode(idx, 'total')}
+                      disabled={mutacio.isPending}
+                      className={`px-2 py-2 text-xs font-medium ${f.preuMode === 'total' ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-600'}`}
+                    >
+                      Total
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => canviarPreuMode(idx, 'unitat')}
+                      disabled={mutacio.isPending}
+                      className={`px-2 py-2 text-xs font-medium ${f.preuMode === 'unitat' ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-600'}`}
+                    >
+                      €/{unitatPreuLabel}
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => eliminarFila(idx)}
@@ -264,6 +305,11 @@ export function ModalEntradaEstoc({ onTancar, onRegistrat }: ModalEntradaEstocPr
                     <Trash2 size={18} />
                   </button>
                 </div>
+                {f.preuMode === 'unitat' && f.preuValor.trim() && f.quantitat.trim() && (
+                  <p className="text-xs text-gray-500 pl-1">
+                    = {(Number(f.preuValor) * Number(f.quantitat)).toLocaleString('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € en total
+                  </p>
+                )}
                 {esMagatzemDePalla(f.id) && (
                   <input
                     type="number"
