@@ -11,6 +11,7 @@ import type {
   ConsumHistorial,
   EntradaPendent,
   ActualitzarConsumInput,
+  CategoriaCostMagatzem,
 } from '@/types/logistica'
 import { calcularQuantitatEnTones } from '@/lib/logistica/logistica-calculs'
 
@@ -459,21 +460,30 @@ export async function eliminarTipusPinso(ctx: TenantContext, id: number): Promis
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
 export async function getTipusMagatzemCataleg(ctx: TenantContext): Promise<TipusMagatzem[]> {
-  return queryTenant<TipusMagatzem>(ctx, `SELECT id, nom FROM tipus_magatzem_cataleg ORDER BY nom`)
+  return queryTenant<TipusMagatzem>(
+    ctx,
+    `SELECT id, nom, categoria_cost AS "categoriaCost" FROM tipus_magatzem_cataleg ORDER BY nom`
+  )
 }
 
 /**
  * Crea un tipus de magatzem nou al catàleg.
  * @remarks `nom` té una constraint UNIQUE — un nom duplicat
  * llençarà un error que l'endpoint ha de traduir a un missatge clar.
+ * @remarks `categoriaCost` (agost 2026): decideix si els magatzems
+ * d'aquest tipus imputen cost a "Cost alimentació" a Costos (veure
+ * getFetsAlimentacio, src/lib/db/queries/costos.ts).
  * @remarks Control d'accés: Admin i Treballador.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
-export async function crearTipusMagatzem(ctx: TenantContext, nom: string): Promise<{ id: number }> {
+export async function crearTipusMagatzem(
+  ctx: TenantContext,
+  params: { nom: string; categoriaCost: CategoriaCostMagatzem }
+): Promise<{ id: number }> {
   const rows = await queryTenant<{ id: number }>(
     ctx,
-    `INSERT INTO tipus_magatzem_cataleg (nom) VALUES ($1) RETURNING id`,
-    [nom]
+    `INSERT INTO tipus_magatzem_cataleg (nom, categoria_cost) VALUES ($1, $2) RETURNING id`,
+    [params.nom, params.categoriaCost]
   )
   return rows[0]
 }
@@ -486,9 +496,13 @@ export async function crearTipusMagatzem(ctx: TenantContext, nom: string): Promi
 export async function actualitzarTipusMagatzem(
   ctx: TenantContext,
   id: number,
-  nom: string
+  params: { nom: string; categoriaCost: CategoriaCostMagatzem }
 ): Promise<void> {
-  await queryTenant(ctx, `UPDATE tipus_magatzem_cataleg SET nom = $1 WHERE id = $2`, [nom, id])
+  await queryTenant(
+    ctx,
+    `UPDATE tipus_magatzem_cataleg SET nom = $1, categoria_cost = $2 WHERE id = $3`,
+    [params.nom, params.categoriaCost, id]
+  )
 }
 
 /**

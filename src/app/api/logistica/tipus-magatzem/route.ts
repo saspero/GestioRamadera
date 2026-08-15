@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
 
     let resultat
     try {
-      resultat = await crearTipusMagatzem(ctx, parsed.data.nom)
+      resultat = await crearTipusMagatzem(ctx, parsed.data)
     } catch (dbError) {
       const esDuplicat = dbError instanceof Error && dbError.message.includes('duplicate key')
       if (esDuplicat) {

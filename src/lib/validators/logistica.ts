@@ -31,9 +31,12 @@ export const actualitzarTipusPinsoSchema = crearTipusPinsoSchema
  * Catàleg tancat de Tipus de Magatzem (Palla, Alfals, Llet en
  * pols...). Nou juliol 2026 — substitueix el camp de text lliure
  * "tipus_farratge".
+ * @remarks `categoriaCost` (agost 2026): 'Farratge' (per defecte) o
+ * 'Llet' imputen el cost a Cost alimentació (a Costos); 'Cap' l'exclou.
  */
 export const crearTipusMagatzemSchema = z.object({
   nom: z.string().trim().min(1, 'El nom és obligatori').max(100),
+  categoriaCost: z.enum(['Farratge', 'Llet', 'Cap']),
 })
 
 export const actualitzarTipusMagatzemSchema = crearTipusMagatzemSchema

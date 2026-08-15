@@ -60,6 +60,8 @@ export type DesglossAlimentacioZona = {
   nomUbicacio: string
   costPinso: number
   costFarratge: number
+  /** Cost dels magatzems de tipus amb categoriaCost 'Llet' (Ex: Llet en pols) — separat de costFarratge des d'agost 2026. */
+  costLlet: number
   costTotal: number
   /** Només a lot/animal: % dels dies de la dimensió passats en aquest cobert. Null a granja/cobert (no aplica). */
   percentatgeDies: number | null

@@ -51,7 +51,7 @@ type FetAlimentacio = {
   zonaId: number
   ubicacioId: number
   cost: number
-  font: 'Pinso' | 'Farratge'
+  font: 'Pinso' | 'Farratge' | 'Llet'
 }
 
 type DiaDistribucio = {
@@ -152,17 +152,25 @@ async function getFetsSanitaris(ctx: TenantContext, dataInici: string, dataFi: s
 
 /** Cost d'alimentació (pinso + farratge), agrupat per zona/cobert i la seva granja. Exacte a aquest nivell. */
 async function getFetsAlimentacio(ctx: TenantContext, dataInici: string, dataFi: string): Promise<FetAlimentacio[]> {
-  const rows = await queryTenant<{ zonaId: number; ubicacioId: number; cost: string; font: 'Pinso' | 'Farratge' }>(
+  const rows = await queryTenant<{
+    zonaId: number
+    ubicacioId: number
+    cost: string
+    font: 'Pinso' | 'Farratge' | 'Llet'
+  }>(
     ctx,
     `SELECT z.id AS "zonaId", z.ubicacio_id AS "ubicacioId", COALESCE(cp.cost_total, 0) AS "cost", 'Pinso' AS "font"
      FROM consums_pinso_nau cp
      JOIN zones_infraestructura z ON z.id = cp.zona_id
      WHERE cp.data >= $1::date AND cp.data <= $2::date
      UNION ALL
-     SELECT z.id AS "zonaId", z.ubicacio_id AS "ubicacioId", COALESCE(mf.cost_total, 0) AS "cost", 'Farratge' AS "font"
+     SELECT z.id AS "zonaId", z.ubicacio_id AS "ubicacioId", COALESCE(mf.cost_total, 0) AS "cost", tmc.categoria_cost AS "font"
      FROM moviments_farratge mf
-     JOIN zones_infraestructura z ON z.id = mf.zona_desti_id
-     WHERE mf.data >= $1::date AND mf.data <= $2::date`,
+     JOIN magatzems_farratge m       ON m.id = mf.magatzem_id
+     JOIN tipus_magatzem_cataleg tmc ON tmc.id = m.tipus_magatzem_id
+     JOIN zones_infraestructura z    ON z.id = mf.zona_desti_id
+     WHERE mf.data >= $1::date AND mf.data <= $2::date
+       AND tmc.categoria_cost != 'Cap'`,
     [dataInici, dataFi]
   )
   return rows.map((r) => ({ ...r, cost: Number(r.cost) }))
@@ -344,14 +352,21 @@ export async function getDesglossAlimentacio(
   const nomZona = new Map(zones.map((z) => [z.id, z.nom]))
   const nomUbicacio = new Map(zones.map((z) => [z.id, z.nomUbicacio]))
 
-  function novaFila(zonaId: number, pinso: number, farratge: number, percentatgeDies: number | null): DesglossAlimentacioZona {
+  function novaFila(
+    zonaId: number,
+    pinso: number,
+    farratge: number,
+    llet: number,
+    percentatgeDies: number | null
+  ): DesglossAlimentacioZona {
     return {
       zonaId,
       nomZona: nomZona.get(zonaId) ?? `Cobert #${zonaId}`,
       nomUbicacio: nomUbicacio.get(zonaId) ?? '',
       costPinso: arrodonir(pinso),
       costFarratge: arrodonir(farratge),
-      costTotal: arrodonir(pinso + farratge),
+      costLlet: arrodonir(llet),
+      costTotal: arrodonir(pinso + farratge + llet),
       percentatgeDies,
     }
   }
@@ -360,15 +375,16 @@ export async function getDesglossAlimentacio(
     const rellevants = fetsAlimentacio.filter((f) =>
       params.dimensio === 'granja' ? f.ubicacioId === params.id : f.zonaId === params.id
     )
-    const perZona = new Map<number, { pinso: number; farratge: number }>()
+    const perZona = new Map<number, { pinso: number; farratge: number; llet: number }>()
     for (const f of rellevants) {
-      const actual = perZona.get(f.zonaId) ?? { pinso: 0, farratge: 0 }
+      const actual = perZona.get(f.zonaId) ?? { pinso: 0, farratge: 0, llet: 0 }
       if (f.font === 'Pinso') actual.pinso += f.cost
+      else if (f.font === 'Llet') actual.llet += f.cost
       else actual.farratge += f.cost
       perZona.set(f.zonaId, actual)
     }
     return Array.from(perZona.entries())
-      .map(([zonaId, { pinso, farratge }]) => novaFila(zonaId, pinso, farratge, null))
+      .map(([zonaId, { pinso, farratge, llet }]) => novaFila(zonaId, pinso, farratge, llet, null))
       .sort((a, b) => b.costTotal - a.costTotal)
   }
 
@@ -387,10 +403,11 @@ export async function getDesglossAlimentacio(
   for (const d of diesDimensio) {
     diesDimensioPerZona.set(d.zonaId as number, (diesDimensioPerZona.get(d.zonaId as number) ?? 0) + d.dies)
   }
-  const costPerZona = new Map<number, { pinso: number; farratge: number }>()
+  const costPerZona = new Map<number, { pinso: number; farratge: number; llet: number }>()
   for (const f of fetsAlimentacio) {
-    const actual = costPerZona.get(f.zonaId) ?? { pinso: 0, farratge: 0 }
+    const actual = costPerZona.get(f.zonaId) ?? { pinso: 0, farratge: 0, llet: 0 }
     if (f.font === 'Pinso') actual.pinso += f.cost
+    else if (f.font === 'Llet') actual.llet += f.cost
     else actual.farratge += f.cost
     costPerZona.set(f.zonaId, actual)
   }
@@ -400,12 +417,13 @@ export async function getDesglossAlimentacio(
     const diesZonaTotal = diesPerZonaTotal.get(zonaId) ?? 0
     if (diesZonaTotal === 0) continue
     const quota = diesDim / diesZonaTotal
-    const cost = costPerZona.get(zonaId) ?? { pinso: 0, farratge: 0 }
+    const cost = costPerZona.get(zonaId) ?? { pinso: 0, farratge: 0, llet: 0 }
     resultat.push(
       novaFila(
         zonaId,
         cost.pinso * quota,
         cost.farratge * quota,
+        cost.llet * quota,
         totalDiesDimensio > 0 ? arrodonir((diesDim / totalDiesDimensio) * 100) : 0
       )
     )

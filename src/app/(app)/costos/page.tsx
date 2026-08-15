@@ -252,6 +252,7 @@ function DesglossAlimentacioPanel({
               <th className="py-1 pr-3 font-medium">Cobert</th>
               <th className="py-1 pr-3 font-medium text-right">Pinso</th>
               <th className="py-1 pr-3 font-medium text-right">Farratge</th>
+              <th className="py-1 pr-3 font-medium text-right">Llet</th>
               <th className="py-1 pr-3 font-medium text-right">Total</th>
               {ambPercentatge && <th className="py-1 font-medium text-right">% dies</th>}
             </tr>
@@ -264,6 +265,7 @@ function DesglossAlimentacioPanel({
                 </td>
                 <td className="py-1 pr-3 text-right text-gray-700">{formatNumber(z.costPinso, 2)} €</td>
                 <td className="py-1 pr-3 text-right text-gray-700">{formatNumber(z.costFarratge, 2)} €</td>
+                <td className="py-1 pr-3 text-right text-gray-700">{formatNumber(z.costLlet, 2)} €</td>
                 <td className="py-1 pr-3 text-right font-medium text-gray-900">{formatNumber(z.costTotal, 2)} €</td>
                 {ambPercentatge && (
                   <td className="py-1 text-right text-gray-500">

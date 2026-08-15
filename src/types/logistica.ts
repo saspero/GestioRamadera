@@ -85,13 +85,25 @@ export type TipusPinso = {
 }
 
 /**
+ * Categoria de cost d'un tipus de magatzem, a efectes de Costos.
+ * "Farratge"/"Llet" imputen el cost dels seus magatzems a Cost
+ * alimentació (sota la columna corresponent al desglossament); "Cap"
+ * els exclou (Ex: palla per a jaç, no alimentació).
+ */
+export type CategoriaCostMagatzem = 'Farratge' | 'Llet' | 'Cap'
+
+/**
  * Tipus de magatzem del catàleg tancat (Ex: Palla, Alfals, Llet en
  * pols). Substitueix el camp de text lliure "tipus_farratge" des
  * de juliol 2026 (migració 14_migracio_magatzems_granja_directa.sql).
+ * @remarks `categoriaCost` (agost 2026) decideix si el cost dels
+ * magatzems d'aquest tipus s'imputa a Cost alimentació i sota quina
+ * columna del desglossament (Farratge/Llet), o s'exclou (Cap).
  */
 export type TipusMagatzem = {
   id: number
   nom: string
+  categoriaCost: CategoriaCostMagatzem
 }
 
 /**

@@ -41,7 +41,7 @@ export async function PATCH(
     }
 
     try {
-      await actualitzarTipusMagatzem(ctx, Number(id), parsed.data.nom)
+      await actualitzarTipusMagatzem(ctx, Number(id), parsed.data)
     } catch (dbError) {
       const esDuplicat = dbError instanceof Error && dbError.message.includes('duplicate key')
       if (esDuplicat) {
