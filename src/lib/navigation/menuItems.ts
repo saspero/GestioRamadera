@@ -97,7 +97,7 @@ export const MENU_ITEMS: MenuItem[] = [
     label: 'Sanitari',
     href: '/sanitari',
     icon: Stethoscope,
-    rolsPermesos: ['Admin', 'Veterinari'],
+    rolsPermesos: ['Admin', 'Veterinari', 'Treballador'],
   },
   {
     label: 'Magatzems',

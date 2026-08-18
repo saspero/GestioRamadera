@@ -34,7 +34,7 @@
 | **Animals — Llistat actius** | ✅ | 📖 | ✏️ (pes, llet, estat salut) |
 | **Animals — Alta individual** | ✅ | ✅ | ❌ |
 | **Animals — Alta massiva CSV** | ✅ | ❌ | ❌ |
-| **Animals — Baixa (venda/mort)** | ✅ | ❌ | ❌ |
+| **Animals — Baixa (venda/mort)** | ✅ | ✅ | ❌ |
 | **Animals — Selecció múltiple / Moure a lot** | ✅ | ✅ | ❌ |
 | **Animals — Fitxa de detall (consulta)** | ✅ | ✅ | 📖 |
 | **Animals — Donar de baixa des de la fitxa** | ✅ | ✅ | ❌ |
@@ -55,6 +55,10 @@
 | **Configuració — Catàleg de races** | ✅ | ❌ | ❌ |
 | **Configuració — Gestió d'usuaris** | ✅ | ❌ | ❌ |
 | **Configuració — Paràmetres generals** | ✅ | ❌ | ❌ |
+
+> Les variants massives de baixa (`baixa-massiva`, `abarrar-massiva`,
+> `abarrar-completar-massiu`) apliquen el mateix criteri que la seva
+> contrapart individual: Admin i Veterinari.
 
 ---
 

@@ -22,15 +22,15 @@ export async function comprovarRateLimit(
       (SELECT COUNT(*) FROM public.login_attempts
         WHERE email = $1
           AND exit = FALSE
-          AND creat_el > NOW() - INTERVAL '${FINESTRA_MINUTS} minutes'
+          AND creat_el > NOW() - ($3 * INTERVAL '1 minute')
       ) AS intents_email,
       (SELECT COUNT(*) FROM public.login_attempts
         WHERE ip_origen = $2::inet
           AND exit = FALSE
-          AND creat_el > NOW() - INTERVAL '${FINESTRA_MINUTS} minutes'
+          AND creat_el > NOW() - ($3 * INTERVAL '1 minute')
       ) AS intents_ip
     `,
-    [email, ipOrigen]
+    [email, ipOrigen, FINESTRA_MINUTS]
   )
 
   const { intents_email, intents_ip } = rows[0]

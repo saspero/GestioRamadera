@@ -3,7 +3,6 @@ import {
   calcularQuantitatEnTones,
   calcularPesEquivalentBales,
   resoldreLlindarAlerta,
-  calcularEstatAlerta,
 } from '@/lib/logistica/logistica-calculs'
 
 /**
@@ -59,23 +58,5 @@ describe('resoldreLlindarAlerta', () => {
 
   it('respecta un llindar específic de 0 (no el confon amb "no configurat")', () => {
     expect(resoldreLlindarAlerta(0, 5)).toBe(0)
-  })
-})
-
-describe('calcularEstatAlerta', () => {
-  it('retorna ESGOTAT quan l\'estoc és exactament 0', () => {
-    expect(calcularEstatAlerta(0, 5)).toBe('ESGOTAT')
-  })
-
-  it('retorna BAIX quan l\'estoc és igual al llindar', () => {
-    expect(calcularEstatAlerta(5, 5)).toBe('BAIX')
-  })
-
-  it('retorna BAIX quan l\'estoc és menor que el llindar', () => {
-    expect(calcularEstatAlerta(3, 5)).toBe('BAIX')
-  })
-
-  it('retorna NORMAL quan l\'estoc supera el llindar', () => {
-    expect(calcularEstatAlerta(10, 5)).toBe('NORMAL')
   })
 })

@@ -75,22 +75,3 @@ export function resoldreLlindarAlerta(
   return llindarEspecific ?? llindarGlobal
 }
 
-/**
- * Determina l'estat d'alerta d'un magatzem segons el seu estoc
- * actual i el llindar efectiu.
- *
- * @param estocActual - Estoc actual del magatzem
- * @param llindar - Llindar d'alerta efectiu (ja resolt amb resoldreLlindarAlerta)
- * @returns 'ESGOTAT' si l'estoc és 0, 'BAIX' si és menor o igual al
- * llindar, 'NORMAL' en cas contrari
- *
- * @remarks docs/09_modul_logistica_farratges.md, secció 3.2.
- */
-export function calcularEstatAlerta(
-  estocActual: number,
-  llindar: number
-): 'NORMAL' | 'BAIX' | 'ESGOTAT' {
-  if (estocActual === 0) return 'ESGOTAT'
-  if (estocActual <= llindar) return 'BAIX'
-  return 'NORMAL'
-}

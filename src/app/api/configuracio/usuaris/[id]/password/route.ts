@@ -3,6 +3,7 @@ import type { TenantContext, Rol } from '@/lib/db/client'
 import { auditLog } from '@/lib/db/client'
 import { canviarContrasenyaUsuari } from '@/lib/db/queries/configuracio'
 import { canviarContrasenyaSchema } from '@/lib/validators/configuracio'
+import { revocarTotsRefreshTokensUsuari } from '@/lib/auth/refreshTokens'
 
 /**
  * PATCH /api/configuracio/usuaris/[id]/password
@@ -47,6 +48,10 @@ export async function PATCH(
     }
 
     await canviarContrasenyaUsuari(tenantId, Number(id), parsed.data.password)
+
+    // Un token robat (o una sessió que ja no hauria de ser vàlida)
+    // no ha de sobreviure a un canvi de contrasenya imposat per Admin.
+    await revocarTotsRefreshTokensUsuari(Number(id))
 
     await auditLog({
       tenantId,
