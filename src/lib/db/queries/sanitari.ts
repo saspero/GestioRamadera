@@ -561,48 +561,67 @@ export async function importarMedicamentsMassiu(
  * @remarks Control d'accés: Admin, Veterinari, i Treballador (lectura).
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
-export async function getTractaments(
+/**
+ * @remarks PAGINACIÓ REAL (agost 2026, FIX): abans hi havia un
+ * `LIMIT` fix de 100 sense `OFFSET` ni recompte total — a partir del
+ * tractament 101 (per antiguitat) simplement esdevenien invisibles,
+ * sense cap indicació que n'hi havia més. Ara pagina/midaPagina
+ * arriben del backend amb el total real, coherent amb la resta de la
+ * taula (docs 04...16, punt "paginació no és real").
+ */
+export async function getTractamentsPaginat(
   ctx: TenantContext,
-  limit = 100
-): Promise<TractamentAmbMedicament[]> {
-  const rows = await queryTenant<{
-    id: number
-    animalId: number
-    animalDib: string
-    nomMedicament: string
-    dataInici: string
-    dataFiPrevista: string | null
-    dataAlliberament: string | null
-    dataFiBloquejaMoviment: string | null
-    dosiAplicada: string | null
-    unitatDosi: string | null
-    notes: string | null
-  }>(
-    ctx,
-    `SELECT
-       t.id,
-       t.animal_id                  AS "animalId",
-       a.dib                        AS "animalDib",
-       mc.nom_medicament            AS "nomMedicament",
-       t.data_inici                 AS "dataInici",
-       t.data_fi_prevista           AS "dataFiPrevista",
-       t.data_alliberament          AS "dataAlliberament",
-       t.data_fi_bloqueig_moviment  AS "dataFiBloquejaMoviment",
-       t.dosi_aplicada              AS "dosiAplicada",
-       t.unitat_dosi                AS "unitatDosi",
-       t.notes
+  pagina: number,
+  midaPagina: number
+): Promise<{ items: TractamentAmbMedicament[]; total: number }> {
+  const campsIFrom = `
      FROM tractaments t
      JOIN animals a              ON a.id = t.animal_id
      JOIN medicaments m          ON m.id = t.medicament_id
-     JOIN medicaments_cataleg mc ON mc.id = m.medicament_cataleg_id
-     ORDER BY t.data_inici DESC, t.id DESC
-     LIMIT $1`,
-    [limit]
-  )
-  return rows.map((r) => ({
-    ...r,
-    dosiAplicada: r.dosiAplicada !== null ? Number(r.dosiAplicada) : null,
-  }))
+     JOIN medicaments_cataleg mc ON mc.id = m.medicament_cataleg_id`
+
+  const [totalRows, rows] = await Promise.all([
+    queryTenant<{ total: string }>(ctx, `SELECT COUNT(*)::text AS total ${campsIFrom}`),
+    queryTenant<{
+      id: number
+      animalId: number
+      animalDib: string
+      nomMedicament: string
+      dataInici: string
+      dataFiPrevista: string | null
+      dataAlliberament: string | null
+      dataFiBloquejaMoviment: string | null
+      dosiAplicada: string | null
+      unitatDosi: string | null
+      notes: string | null
+    }>(
+      ctx,
+      `SELECT
+         t.id,
+         t.animal_id                  AS "animalId",
+         a.dib                        AS "animalDib",
+         mc.nom_medicament            AS "nomMedicament",
+         t.data_inici                 AS "dataInici",
+         t.data_fi_prevista           AS "dataFiPrevista",
+         t.data_alliberament          AS "dataAlliberament",
+         t.data_fi_bloqueig_moviment  AS "dataFiBloquejaMoviment",
+         t.dosi_aplicada              AS "dosiAplicada",
+         t.unitat_dosi                AS "unitatDosi",
+         t.notes
+       ${campsIFrom}
+       ORDER BY t.data_inici DESC, t.id DESC
+       LIMIT $1 OFFSET $2`,
+      [midaPagina, (pagina - 1) * midaPagina]
+    ),
+  ])
+
+  return {
+    items: rows.map((r) => ({
+      ...r,
+      dosiAplicada: r.dosiAplicada !== null ? Number(r.dosiAplicada) : null,
+    })),
+    total: Number(totalRows[0]?.total ?? 0),
+  }
 }
 
 /**

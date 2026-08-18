@@ -1,15 +1,12 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Plus, UserPlus } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
 import { TaulaAnimals } from '@/components/animals/TaulaAnimals'
 import { ModalAltaMassiva } from '@/components/animals/ModalAltaMassiva'
 import { ModalAltaIndividual } from '@/components/animals/ModalAltaIndividual'
 import { useSessio } from '@/lib/session/SessioContext'
-import { queryKeys } from '@/lib/query/queryKeys'
-import type { AnimalActiu } from '@/types/db'
 
 /**
  * Pàgina del llistat d'animals actius, amb cercador, alta massiva,
@@ -17,20 +14,17 @@ import type { AnimalActiu } from '@/types/db'
  *
  * @returns Pàgina d'animals amb taula, cercador i modals d'alta i moviment
  *
- * @remarks MIGRACIÓ REACT QUERY: el llistat es carrega amb useQuery
- * (queryKeys.animals.llistat(cercaDebounced)) en comptes de
- * fetch+useEffect+useState manual. El terme de cerca es debounça
- * 250ms abans d'entrar a la query key, exactament com abans, però
- * ara la petició es cancel·la/coalesceix automàticament si l'usuari
- * segueix escrivint (React Query ho gestiona sol). Totes les
- * mutacions dels components fills (altes, moviments, baixa) ja
- * invaliden queryKeys.animals.all internament — aquesta pàgina no
- * necessita cap callback manual de recàrrega.
+ * @remarks PAGINACIÓ REAL (agost 2026): TaulaAnimals és autònoma — fa
+ * la seva pròpia petició paginada a GET /api/animals?pagina=... (amb
+ * cerca, filtres i ordre inclosos). Aquesta pàgina només decideix
+ * quins botons d'alta es mostren; ja no gestiona cap estat del
+ * llistat (abans hi vivien `cerca`/`cercaDebounced` i el useQuery del
+ * llistat complet).
  * @remarks Control d'accés: el llistat és visible per als 3 rols.
  * El botó d'alta massiva només per a Admin. El d'alta individual i
  * la selecció múltiple/moviment de lot per a Admin i Veterinari.
  * Aquesta comprovació és només visual — els endpoints tornen a
- * validar el rol igualment.
+ * validar el rol.
  * @remarks Embolicada amb Suspense perquè useSearchParams() (llegit
  * a AnimalsPageContent per preseleccionar el filtre "En supressió"
  * quan s'arriba des del Dashboard amb ?filtre=supressio) ho requereix
@@ -48,25 +42,8 @@ function AnimalsPageContent() {
   const { rol } = useSessio()
   const searchParams = useSearchParams()
   const filtreSupressio = searchParams.get('filtre') === 'supressio'
-  const [cerca, setCerca] = useState('')
-  const [cercaDebounced, setCercaDebounced] = useState('')
   const [modalMassivaObert, setModalMassivaObert] = useState(false)
   const [modalIndividualObert, setModalIndividualObert] = useState(false)
-
-  useEffect(() => {
-    const timeout = setTimeout(() => setCercaDebounced(cerca), 250)
-    return () => clearTimeout(timeout)
-  }, [cerca])
-
-  const { data: animals = [], isLoading } = useQuery<AnimalActiu[]>({
-    queryKey: queryKeys.animals.llistat(cercaDebounced),
-    queryFn: () => {
-      const url = cercaDebounced
-        ? `/api/animals?cerca=${encodeURIComponent(cercaDebounced)}`
-        : '/api/animals'
-      return fetch(url).then((res) => res.json()).then((json) => json.animals)
-    },
-  })
 
   const potDonarAltaIndividual = rol === 'Admin' || rol === 'Veterinari'
   const potMoure = rol === 'Admin' || rol === 'Veterinari'
@@ -100,10 +77,6 @@ function AnimalsPageContent() {
       </div>
 
       <TaulaAnimals
-        animals={animals}
-        cerca={cerca}
-        onCercaChange={setCerca}
-        carregant={isLoading}
         potMoure={potMoure}
         onAnimalsMoguts={() => {}}
         filtreInicial={filtreSupressio ? { enSupressio: true } : undefined}

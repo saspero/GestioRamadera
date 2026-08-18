@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useEffect } from 'react'
+import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { ArrowRightLeft, ArrowUp, ArrowDown, ArrowUpDown, Ban } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
 import { CercadorRapid } from '@/components/shared/CercadorRapid'
@@ -10,7 +11,7 @@ import { FiltresAnimalsSelector, type ValorsFiltre } from '@/components/animals/
 import { FitxaAnimalModal } from '@/components/animals/FitxaAnimalModal'
 import { ModalBaixaMassiva } from '@/components/animals/ModalBaixaMassiva'
 import { PaginacioControls } from '@/components/ui/PaginacioControls'
-import { usePaginacio } from '@/hooks/usePaginacio'
+import { queryKeys } from '@/lib/query/queryKeys'
 import type { AnimalActiu, EstatSalut } from '@/types/db'
 
 const COLORS_SALUT: Record<EstatSalut, string> = {
@@ -20,17 +21,15 @@ const COLORS_SALUT: Record<EstatSalut, string> = {
   Crític: 'bg-red-100 text-red-700',
 }
 
+const MIDA_PAGINA = 25
+
 type ColumnaOrdenable = 'dib' | 'nomRaca' | 'nomZona' | 'nomLot' | 'estatSalut' | 'edatDies'
 type DireccioOrdre = 'asc' | 'desc'
 
 type TaulaAnimalsProps = {
-  animals: AnimalActiu[]
-  cerca: string
-  onCercaChange: (valor: string) => void
-  carregant: boolean
   /** Si false (rol Treballador), s'amaguen la selecció múltiple, les accions de moure i baixa massiva, i el botó de baixa a la fitxa. */
   potMoure: boolean
-  /** Callback cridat després d'un moviment o una baixa (individual o massiva) amb èxit, per recarregar el llistat. */
+  /** Callback cridat després d'un moviment o una baixa (individual o massiva) amb èxit. No cal per refrescar el llistat (les mutacions ja invaliden queryKeys.animals.all), es manté per si el pare vol reaccionar-hi. */
   onAnimalsMoguts: () => void
   /** Valors de filtre a preseleccionar en muntar (ex. arribant des del Dashboard amb ?filtre=supressio). */
   filtreInicial?: Partial<ValorsFiltre>
@@ -43,48 +42,40 @@ type TaulaAnimalsProps = {
  * (venda a escorxador), i obertura de la fitxa completa en clicar
  * una fila.
  *
- * @param props.animals - Animals a mostrar (ja filtrats pel backend si hi ha cerca de text)
- * @param props.cerca - Valor actual del cercador de DIB
- * @param props.onCercaChange - Callback en canviar el text de cerca
- * @param props.carregant - Indica si s'està carregant una nova cerca
  * @param props.potMoure - Si true, mostra checkboxes, "Moure a lot", "Donar de baixa" i el botó de baixa a la fitxa
- * @param props.onAnimalsMoguts - Callback per recarregar després d'un moviment o una baixa
- * @returns Taula responsive amb filtres, ordenació, paginació i fitxa d'animal
+ * @param props.onAnimalsMoguts - Callback per si el pare vol reaccionar a un moviment/baixa
+ * @returns Taula responsive amb cercador, filtres, ordenació, paginació real i fitxa d'animal
  *
- * @remarks PAGINACIÓ: aplicada amb usePaginacio()
- * (src/hooks/usePaginacio.ts), 25 files per pàgina, NOMÉS al client
- * — el backend ja retorna tot el dataset filtrat per cerca de text;
- * el tall en pàgines es fa sobre `animalsOrdenats` (després de
- * filtres i ordenació). "Seleccionar tots" només selecciona els
- * animals de la pàgina actual, no de tot el dataset filtrat — evita
- * confusió sobre quants animals s'han seleccionat realment quan
- * n'hi ha més d'una pàgina.
- * @remarks Baixa massiva (agost 2026): reutilitza la mateixa selecció
- * (`seleccionats`) que "Moure a un lot" — un cop confirmada, es neteja
- * la selecció igual que fa handleMogut().
+ * @remarks PAGINACIÓ REAL (agost 2026, FIX): abans es carregava TOT
+ * el dataset del tenant i es paginava/filtrava/ordenava íntegrament
+ * al navegador (usePaginacio). Amb centenars/milers d'animals això
+ * penalitzava tant el servidor (query sense LIMIT) com el payload de
+ * xarxa cap a mòbils a peu de granja. Ara cerca, filtres, ordre i
+ * paginació es resolen tots al backend (GET /api/animals?pagina=...,
+ * vegeu src/lib/db/queries/animals.ts:getAnimalsActiusPaginat) —
+ * aquest component és autònom, fa la seva pròpia petició i ja no rep
+ * `animals`/`carregant` per props.
+ * @remarks Selecció múltiple entre pàgines: com que cada pàgina és
+ * ara una petició diferent (no un tall en memòria d'un array
+ * complet), `seleccionats` guarda un Map id→dib (no només els ids) —
+ * així un animal seleccionat a la pàgina 1 segueix disponible per a
+ * "Donar de baixa" encara que l'usuari hagi navegat a la pàgina 2 i
+ * els seus dades ja no estiguin carregades en memòria.
+ * "Seleccionar tots" només afecta els animals de la pàgina actual.
  * @remarks Control d'accés: el llistat és visible per als 3 rols.
  * La selecció múltiple, el moviment de lot, la baixa massiva i el
  * botó de baixa a la fitxa només per a Admin i Veterinari —
  * comprovació només visual, els endpoints corresponents tornen a
  * validar el rol.
- * @remarks Filtres Granja/Zona/Lot i ordenació de columnes: es fan
- * ÍNTEGRAMENT AL CLIENT sobre les dades ja carregades — no generen
- * cap petició addicional al backend (docs/08_modul_llistat_actius.md).
- * @remarks Multitenancy: no toca la BD directament; rep les dades
- * ja carregades des de la pàgina pare via GET /api/animals.
+ * @remarks Multitenancy: no toca la BD directament; delega a
+ * GET /api/animals, aïllat via queryTenant/search_path al backend.
  */
-export function TaulaAnimals({
-  animals,
-  cerca,
-  onCercaChange,
-  carregant,
-  potMoure,
-  onAnimalsMoguts,
-  filtreInicial,
-}: TaulaAnimalsProps) {
-  const [seleccionats, setSeleccionats] = useState<Set<number>>(new Set())
+export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: TaulaAnimalsProps) {
+  const [seleccionats, setSeleccionats] = useState<Map<number, string>>(new Map())
   const [modalMoureObert, setModalMoureObert] = useState(false)
   const [modalBaixaMassivaObert, setModalBaixaMassivaObert] = useState(false)
+  const [cerca, setCerca] = useState('')
+  const [cercaDebounced, setCercaDebounced] = useState('')
   const [filtres, setFiltres] = useState<ValorsFiltre>({
     ubicacioId: null,
     zonaId: null,
@@ -94,49 +85,59 @@ export function TaulaAnimals({
     ...filtreInicial,
   })
   const [ordre, setOrdre] = useState<{ columna: ColumnaOrdenable; direccio: DireccioOrdre } | null>(null)
+  const [pagina, setPagina] = useState(1)
   const [animalObertId, setAnimalObertId] = useState<number | null>(null)
 
-  const animalsFiltrats = useMemo(() => {
-    return animals.filter((a) => {
-      if (filtres.ubicacioId !== null && a.ubicacioId !== filtres.ubicacioId) return false
-      if (filtres.zonaId !== null && a.zonaId !== filtres.zonaId) return false
-      if (filtres.cortId !== null && a.cortId !== filtres.cortId) return false
-      if (filtres.lotId !== null && a.lotId !== filtres.lotId) return false
-      if (filtres.enSupressio && !a.enSupressio) return false
-      return true
-    })
-  }, [animals, filtres])
-
-  const animalsOrdenats = useMemo(() => {
-    if (!ordre) return animalsFiltrats
-    const factor = ordre.direccio === 'asc' ? 1 : -1
-    return [...animalsFiltrats].sort((a, b) => {
-      const va = a[ordre.columna]
-      const vb = b[ordre.columna]
-      if (va === null) return 1
-      if (vb === null) return -1
-      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * factor
-      return String(va).localeCompare(String(vb)) * factor
-    })
-  }, [animalsFiltrats, ordre])
-
-  const {
-    dadesPagina: animalsPagina,
-    paginaActual,
-    totalPagines,
-    totalFiles,
-    anarAPagina,
-    paginaSeguent,
-    paginaAnterior,
-  } = usePaginacio(animalsOrdenats, 25)
+  useEffect(() => {
+    const timeout = setTimeout(() => setCercaDebounced(cerca), 250)
+    return () => clearTimeout(timeout)
+  }, [cerca])
 
   // Torna a la pàgina 1 quan canvia la cerca, els filtres o l'ordre,
   // per evitar quedar-se en una pàgina que ja no existeix o que
   // mostra resultats d'un filtre anterior.
   useEffect(() => {
-    anarAPagina(1)
+    setPagina(1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cerca, filtres, ordre])
+  }, [cercaDebounced, filtres, ordre])
+
+  const queryParams = {
+    cerca: cercaDebounced,
+    ubicacioId: filtres.ubicacioId,
+    zonaId: filtres.zonaId,
+    cortId: filtres.cortId,
+    lotId: filtres.lotId,
+    enSupressio: filtres.enSupressio,
+    ordreCol: ordre?.columna ?? null,
+    ordreDir: ordre?.direccio ?? ('asc' as DireccioOrdre),
+    pagina,
+    midaPagina: MIDA_PAGINA,
+  }
+
+  const { data, isLoading } = useQuery({
+    queryKey: queryKeys.animals.llistatPaginat(queryParams),
+    queryFn: () => {
+      const sp = new URLSearchParams()
+      sp.set('pagina', String(pagina))
+      sp.set('midaPagina', String(MIDA_PAGINA))
+      if (cercaDebounced) sp.set('cerca', cercaDebounced)
+      if (filtres.ubicacioId !== null) sp.set('ubicacioId', String(filtres.ubicacioId))
+      if (filtres.zonaId !== null) sp.set('zonaId', String(filtres.zonaId))
+      if (filtres.cortId !== null) sp.set('cortId', String(filtres.cortId))
+      if (filtres.lotId !== null) sp.set('lotId', String(filtres.lotId))
+      if (filtres.enSupressio) sp.set('enSupressio', 'true')
+      if (ordre) {
+        sp.set('ordreCol', ordre.columna)
+        sp.set('ordreDir', ordre.direccio)
+      }
+      return fetch(`/api/animals?${sp.toString()}`).then((res) => res.json())
+    },
+    placeholderData: keepPreviousData,
+  })
+
+  const animalsPagina: AnimalActiu[] = data?.animals ?? []
+  const totalFiles: number = data?.total ?? 0
+  const totalPagines = Math.max(1, Math.ceil(totalFiles / MIDA_PAGINA))
 
   function handleOrdenar(columna: ColumnaOrdenable) {
     setOrdre((prev) => {
@@ -151,30 +152,33 @@ export function TaulaAnimals({
     return ordre.direccio === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />
   }
 
-  function toggleSeleccio(animalId: number) {
+  function toggleSeleccio(animal: AnimalActiu) {
     setSeleccionats((prev) => {
-      const nou = new Set(prev)
-      nou.has(animalId) ? nou.delete(animalId) : nou.add(animalId)
+      const nou = new Map(prev)
+      nou.has(animal.id) ? nou.delete(animal.id) : nou.set(animal.id, animal.dib)
       return nou
     })
   }
 
   function toggleSeleccioTots() {
-    setSeleccionats((prev) =>
-      animalsPagina.every((a) => prev.has(a.id))
-        ? new Set([...prev].filter((id) => !animalsPagina.some((a) => a.id === id)))
-        : new Set([...prev, ...animalsPagina.map((a) => a.id)])
-    )
+    setSeleccionats((prev) => {
+      const totsMarcats = animalsPagina.every((a) => prev.has(a.id))
+      const nou = new Map(prev)
+      for (const a of animalsPagina) {
+        totsMarcats ? nou.delete(a.id) : nou.set(a.id, a.dib)
+      }
+      return nou
+    })
   }
 
   function handleMogut() {
-    setSeleccionats(new Set())
+    setSeleccionats(new Map())
     setModalMoureObert(false)
     onAnimalsMoguts()
   }
 
   function handleBaixaMassivaConfirmada() {
-    setSeleccionats(new Set())
+    setSeleccionats(new Map())
     setModalBaixaMassivaObert(false)
     onAnimalsMoguts()
   }
@@ -198,7 +202,7 @@ export function TaulaAnimals({
           <div className="flex-1 min-w-[200px]">
             <CercadorRapid
               valor={cerca}
-              onChange={onCercaChange}
+              onChange={setCerca}
               placeholder="Cercar per DIB..."
             />
           </div>
@@ -255,7 +259,7 @@ export function TaulaAnimals({
             </tr>
           </thead>
           <tbody>
-            {carregant ? (
+            {isLoading ? (
               <tr>
                 <td colSpan={potMoure ? 8 : 7} className="px-4 py-6 text-center text-gray-500">
                   Carregant...
@@ -279,7 +283,7 @@ export function TaulaAnimals({
                       <input
                         type="checkbox"
                         checked={seleccionats.has(animal.id)}
-                        onChange={() => toggleSeleccio(animal.id)}
+                        onChange={() => toggleSeleccio(animal)}
                         aria-label={`Seleccionar ${animal.dib}`}
                       />
                     </td>
@@ -314,16 +318,16 @@ export function TaulaAnimals({
       </div>
 
       <PaginacioControls
-        paginaActual={paginaActual}
+        paginaActual={pagina}
         totalPagines={totalPagines}
         totalFiles={totalFiles}
-        onAnterior={paginaAnterior}
-        onSeguent={paginaSeguent}
+        onAnterior={() => setPagina((p) => Math.max(1, p - 1))}
+        onSeguent={() => setPagina((p) => Math.min(totalPagines, p + 1))}
       />
 
       {modalMoureObert && (
         <ModalMoureAnimals
-          animalIds={Array.from(seleccionats)}
+          animalIds={Array.from(seleccionats.keys())}
           onTancar={() => setModalMoureObert(false)}
           onMogut={handleMogut}
         />
@@ -331,7 +335,7 @@ export function TaulaAnimals({
 
       {modalBaixaMassivaObert && (
         <ModalBaixaMassiva
-          animals={animals.filter((a) => seleccionats.has(a.id)).map((a) => ({ id: a.id, dib: a.dib }))}
+          animals={Array.from(seleccionats, ([id, dib]) => ({ id, dib }))}
           onTancar={() => setModalBaixaMassivaObert(false)}
           onConfirmada={handleBaixaMassivaConfirmada}
         />

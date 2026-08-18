@@ -1,16 +1,17 @@
 'use client'
 
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState, useEffect } from 'react'
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { Pencil, Trash2 } from 'lucide-react'
 import { formatNumber, formatDate } from '@/lib/format'
 import { PaginacioControls } from '@/components/ui/PaginacioControls'
-import { usePaginacio } from '@/hooks/usePaginacio'
 import { CercadorRapid } from '@/components/shared/CercadorRapid'
 import { queryKeys } from '@/lib/query/queryKeys'
 import { toastExit, toastError } from '@/lib/toast/toastHelpers'
 import { ModalEditarConsum } from '@/components/logistica/ModalEditarConsum'
 import type { ConsumHistorial, EntradaPendent, TipusOrigen } from '@/types/logistica'
+
+const MIDA_PAGINA = 25
 
 function fa3Mesos(): string {
   const d = new Date()
@@ -27,10 +28,12 @@ function avui(): string {
  * amb origen, tipus de producte (Ex: "Palla"), destí (nau/pastura) i
  * cost — per saber on i quan s'ha fet cada consum.
  *
- * @remarks El filtre de tipus d'origen i el cercador de text es
- * resolen al client (mateix criteri que costos.ts: volum de dades
- * petit per a una sola granja) — només el rang de dates es passa al
- * backend, ja que és el que limita realment la mida del dataset.
+ * @remarks PAGINACIÓ REAL (agost 2026, FIX): abans el rang de dates
+ * era l'únic paràmetre enviat al backend — el filtre de tipus
+ * d'origen i el cercador de text es resolien al client assumint un
+ * dataset petit, una assumpció que deixa de complir-se amb rangs
+ * amplis en una granja amb molt volum. Ara tipusOrigen, cerca i la
+ * paginació (LIMIT/OFFSET) també viatgen al backend.
  * @remarks Control d'accés: Admin i Treballador. Veterinari sense
  * accés a tot el mòdul (ja filtrat a la pàgina pare).
  */
@@ -40,18 +43,45 @@ export function TaulaHistorialConsums() {
   const [dataFi, setDataFi] = useState(avui())
   const [tipusOrigen, setTipusOrigen] = useState<'Tots' | TipusOrigen>('Tots')
   const [cerca, setCerca] = useState('')
+  const [cercaDebounced, setCercaDebounced] = useState('')
+  const [pagina, setPagina] = useState(1)
   const [consumAEditar, setConsumAEditar] = useState<ConsumHistorial | null>(null)
 
   const potConsultar = dataInici !== '' && dataFi !== '' && dataInici <= dataFi
 
-  const { data: historial = [], isFetching } = useQuery<ConsumHistorial[]>({
-    queryKey: queryKeys.logistica.historial(dataInici, dataFi),
-    queryFn: () =>
-      fetch(`/api/logistica/historial?dataInici=${dataInici}&dataFi=${dataFi}`)
-        .then((res) => res.json())
-        .then((j) => j.historial ?? []),
+  useEffect(() => {
+    const timeout = setTimeout(() => setCercaDebounced(cerca), 250)
+    return () => clearTimeout(timeout)
+  }, [cerca])
+
+  useEffect(() => {
+    setPagina(1)
+  }, [dataInici, dataFi, tipusOrigen, cercaDebounced])
+
+  const queryParams = {
+    dataInici,
+    dataFi,
+    tipusOrigen,
+    cerca: cercaDebounced,
+    pagina,
+    midaPagina: MIDA_PAGINA,
+  }
+
+  const { data, isLoading } = useQuery({
+    queryKey: queryKeys.logistica.historial(queryParams),
+    queryFn: () => {
+      const sp = new URLSearchParams({ dataInici, dataFi, pagina: String(pagina), midaPagina: String(MIDA_PAGINA) })
+      if (tipusOrigen !== 'Tots') sp.set('tipusOrigen', tipusOrigen)
+      if (cercaDebounced) sp.set('cerca', cercaDebounced)
+      return fetch(`/api/logistica/historial?${sp.toString()}`).then((res) => res.json())
+    },
     enabled: potConsultar,
+    placeholderData: keepPreviousData,
   })
+
+  const dadesPagina: ConsumHistorial[] = data?.historial ?? []
+  const totalFiles: number = data?.total ?? 0
+  const totalPagines = Math.max(1, Math.ceil(totalFiles / MIDA_PAGINA))
 
   const eliminarMutacio = useMutation({
     mutationFn: async (consum: ConsumHistorial) => {
@@ -78,19 +108,6 @@ export function TaulaHistorialConsums() {
     }
   }
 
-  const cercaNormalitzada = cerca.trim().toLowerCase()
-  const filesFiltrades = historial.filter((h) => {
-    if (tipusOrigen !== 'Tots' && h.tipusOrigen !== tipusOrigen) return false
-    if (!cercaNormalitzada) return true
-    return (
-      h.nomOrigen.toLowerCase().includes(cercaNormalitzada) ||
-      h.nomDesti.toLowerCase().includes(cercaNormalitzada) ||
-      (h.tipusProducte?.toLowerCase().includes(cercaNormalitzada) ?? false)
-    )
-  })
-
-  const { dadesPagina, paginaActual, totalPagines, totalFiles, paginaAnterior, paginaSeguent } =
-    usePaginacio(filesFiltrades, 25)
 
   return (
     <div className="space-y-4">
@@ -151,7 +168,7 @@ export function TaulaHistorialConsums() {
               </tr>
             </thead>
             <tbody>
-              {isFetching ? (
+              {isLoading ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-6 text-center text-gray-500">Carregant...</td>
                 </tr>
@@ -198,11 +215,11 @@ export function TaulaHistorialConsums() {
           </table>
 
           <PaginacioControls
-            paginaActual={paginaActual}
+            paginaActual={pagina}
             totalPagines={totalPagines}
             totalFiles={totalFiles}
-            onAnterior={paginaAnterior}
-            onSeguent={paginaSeguent}
+            onAnterior={() => setPagina((p) => Math.max(1, p - 1))}
+            onSeguent={() => setPagina((p) => Math.min(totalPagines, p + 1))}
           />
         </div>
       )}

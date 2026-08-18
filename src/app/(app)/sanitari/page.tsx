@@ -70,12 +70,6 @@ export default function SanitariPage() {
     enabled: vista === 'cataleg',
   })
 
-  const { data: tractaments = [], isLoading: carregantTractaments } = useQuery<TractamentAmbMedicament[]>({
-    queryKey: queryKeys.sanitari.tractaments,
-    queryFn: () => fetch('/api/sanitari/tractaments').then((res) => res.json()).then((j) => j.tractaments),
-    enabled: vista === 'tractaments',
-  })
-
   const mutacioEliminarEntrada = useMutation({
     mutationFn: async (id: number) => {
       const res = await fetch(`/api/sanitari/medicaments/${id}`, { method: 'DELETE' })
@@ -217,8 +211,6 @@ export default function SanitariPage() {
       )}
       {vista === 'tractaments' && (
         <TaulaTractaments
-          tractaments={tractaments}
-          carregant={carregantTractaments}
           potEditar={potEditar}
           onEditar={(t) => setTractamentEditar(t)}
           onEliminar={(t) => setTractamentEliminar(t)}

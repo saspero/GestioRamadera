@@ -178,38 +178,8 @@ export async function getCatalegsConsum(ctx: TenantContext): Promise<CatalegsCon
   }
 }
 
-/**
- * Retorna l'historial de consums (pinso de sitja + farratge/palla de
- * magatzem) dins d'un rang de dates, amb l'origen, el tipus de
- * producte consumit (Ex: "Palla", del catàleg de Tipus de Magatzem)
- * i el destí (nau/pastura) — per saber on i quan s'ha fet cada
- * consum.
- *
- * @remarks Combina `consums_pinso_nau` i `moviments_farratge` amb
- * UNION ALL, mateix criteri que `getFetsAlimentacio`
- * (src/lib/db/queries/costos.ts) — el consum de palla no té taula
- * pròpia, només es distingeix pel `tipus_magatzem_id` del magatzem
- * d'origen.
- * @remarks Control d'accés: Admin i Treballador. Veterinari sense accés.
- * @remarks Multitenancy: aïllat via queryTenant/search_path.
- */
-export async function getHistorialConsums(
-  ctx: TenantContext,
-  params: { dataInici: string; dataFi: string }
-): Promise<ConsumHistorial[]> {
-  const rows = await queryTenant<{
-    id: number
-    tipusOrigen: 'sitja' | 'magatzem'
-    nomOrigen: string
-    tipusProducte: string | null
-    nomDesti: string
-    data: string
-    quantitat: string
-    unitat: string
-    costTotal: string | null
-  }>(
-    ctx,
-    `SELECT * FROM (
+/** Part comuna (UNION ALL) reutilitzada pel recompte i pel llistat paginat. */
+const HISTORIAL_CONSUMS_UNION = `
        SELECT
          cp.id,
          'sitja' AS "tipusOrigen",
@@ -242,17 +212,94 @@ export async function getHistorialConsums(
        JOIN magatzems_farratge mg ON mg.id = mf.magatzem_id
        LEFT JOIN tipus_magatzem_cataleg tm ON tm.id = mg.tipus_magatzem_id
        JOIN zones_infraestructura z ON z.id = mf.zona_desti_id
-       WHERE mf.data >= $1::date AND mf.data <= $2::date
-     ) combined
-     ORDER BY data DESC, id DESC`,
-    [params.dataInici, params.dataFi]
-  )
+       WHERE mf.data >= $1::date AND mf.data <= $2::date`
 
-  return rows.map((r) => ({
-    ...r,
-    quantitat: Number(r.quantitat),
-    costTotal: r.costTotal !== null ? Number(r.costTotal) : null,
-  }))
+type HistorialConsumsFiltres = {
+  dataInici: string
+  dataFi: string
+  tipusOrigen?: 'sitja' | 'magatzem'
+  cerca?: string
+  pagina: number
+  midaPagina: number
+}
+
+/**
+ * Retorna l'historial de consums (pinso de sitja + farratge/palla de
+ * magatzem) dins d'un rang de dates, amb l'origen, el tipus de
+ * producte consumit (Ex: "Palla", del catàleg de Tipus de Magatzem)
+ * i el destí (nau/pastura) — per saber on i quan s'ha fet cada
+ * consum.
+ *
+ * @remarks Combina `consums_pinso_nau` i `moviments_farratge` amb
+ * UNION ALL, mateix criteri que `getFetsAlimentacio`
+ * (src/lib/db/queries/costos.ts) — el consum de palla no té taula
+ * pròpia, només es distingeix pel `tipus_magatzem_id` del magatzem
+ * d'origen.
+ * @remarks PAGINACIÓ REAL (agost 2026, FIX): el filtre per tipus
+ * d'origen i el cercador de text es feien al client, assumint que el
+ * dataset d'un rang de dates és petit — deixa de complir-se si
+ * s'escull un rang ampli en una granja amb molt de volum. Ara
+ * `tipusOrigen` i `cerca` també viatgen com a paràmetres i es
+ * resolen amb LIMIT/OFFSET real al backend, junt amb el rang de
+ * dates (que ja hi anava).
+ * @remarks Control d'accés: Admin i Treballador. Veterinari sense accés.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function getHistorialConsumsPaginat(
+  ctx: TenantContext,
+  filtres: HistorialConsumsFiltres
+): Promise<{ items: ConsumHistorial[]; total: number }> {
+  const params: unknown[] = [filtres.dataInici, filtres.dataFi]
+  const condicions: string[] = []
+
+  if (filtres.tipusOrigen) {
+    params.push(filtres.tipusOrigen)
+    condicions.push(`"tipusOrigen" = $${params.length}`)
+  }
+  if (filtres.cerca) {
+    params.push(`%${filtres.cerca}%`)
+    condicions.push(
+      `("nomOrigen" ILIKE $${params.length} OR "nomDesti" ILIKE $${params.length} OR "tipusProducte" ILIKE $${params.length})`
+    )
+  }
+  const where = condicions.length > 0 ? `WHERE ${condicions.join(' AND ')}` : ''
+
+  type FilaHistorial = {
+    id: number
+    tipusOrigen: 'sitja' | 'magatzem'
+    nomOrigen: string
+    tipusProducte: string | null
+    nomDesti: string
+    data: string
+    quantitat: string
+    unitat: string
+    costTotal: string | null
+  }
+
+  const [totalRows, rows] = await Promise.all([
+    queryTenant<{ total: string }>(
+      ctx,
+      `SELECT COUNT(*)::text AS total FROM (${HISTORIAL_CONSUMS_UNION}) combined ${where}`,
+      params
+    ),
+    queryTenant<FilaHistorial>(
+      ctx,
+      `SELECT * FROM (${HISTORIAL_CONSUMS_UNION}) combined
+       ${where}
+       ORDER BY data DESC, id DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, filtres.midaPagina, (filtres.pagina - 1) * filtres.midaPagina]
+    ),
+  ])
+
+  return {
+    items: rows.map((r) => ({
+      ...r,
+      quantitat: Number(r.quantitat),
+      costTotal: r.costTotal !== null ? Number(r.costTotal) : null,
+    })),
+    total: Number(totalRows[0]?.total ?? 0),
+  }
 }
 
 /**

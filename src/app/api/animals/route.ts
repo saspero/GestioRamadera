@@ -1,8 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { TenantContext, Rol } from '@/lib/db/client'
 import { auditLog } from '@/lib/db/client'
-import { getAnimalsActius, cercarPerDib, crearAnimalIndividual } from '@/lib/db/queries/animals'
+import {
+  getAnimalsActius,
+  cercarPerDib,
+  crearAnimalIndividual,
+  getAnimalsActiusPaginat,
+  type AnimalsOrdreCol,
+} from '@/lib/db/queries/animals'
 import { crearAnimalSchema } from '@/lib/validators/animals'
+
+const COLUMNES_ORDRE_VALIDES: AnimalsOrdreCol[] = [
+  'dib', 'nomRaca', 'nomZona', 'nomLot', 'estatSalut', 'edatDies',
+]
+const MIDA_PAGINA_MAX = 100
 
 /**
  * GET /api/animals
@@ -19,11 +30,17 @@ import { crearAnimalSchema } from '@/lib/validators/animals'
  * de tenant vàlid
  *
  * @remarks Control d'accés: lectura oberta als 3 rols.
- * @remarks Multitenancy: delega a getAnimalsActius/cercarPerDib
- * (src/lib/db/queries/animals.ts), aïllades via queryTenant/search_path.
- * @remarks El filtratge per Granja/Zona/Lot es fa AL CLIENT sobre
- * aquestes dades ja carregades (docs/08_modul_llistat_actius.md) —
- * no hi ha paràmetres addicionals de filtre en aquest endpoint.
+ * @remarks Multitenancy: delega a getAnimalsActius/cercarPerDib/
+ * getAnimalsActiusPaginat (src/lib/db/queries/animals.ts), aïllades
+ * via queryTenant/search_path.
+ * @remarks Paginació real (agost 2026): si es passa `?pagina=`, es
+ * delega a getAnimalsActiusPaginat, amb filtres Granja/Zona/Cort/Lot,
+ * ordenació i LIMIT/OFFSET resolts al backend — usat per la taula
+ * principal d'Animals (TaulaAnimals.tsx). Sense `?pagina=`, es manté
+ * el comportament anterior (llistat complet o cerca amb LIMIT 50)
+ * intacte per als altres consumidors d'aquest endpoint que necessiten
+ * el roster complet (Moviment Animals, Omplir Cort, selector d'animal
+ * a Costos) — documentat com a `?pagina=` opcional per no trencar-los.
  */
 export async function GET(request: NextRequest) {
   const ctx: TenantContext = {
@@ -37,9 +54,38 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const cerca = request.nextUrl.searchParams.get('cerca')?.trim()
-    const animals = cerca ? await cercarPerDib(ctx, cerca) : await getAnimalsActius(ctx)
-    return NextResponse.json({ animals })
+    const params = request.nextUrl.searchParams
+    const cerca = params.get('cerca')?.trim() || undefined
+
+    const paginaParam = params.get('pagina')
+    if (paginaParam === null) {
+      const animals = cerca ? await cercarPerDib(ctx, cerca) : await getAnimalsActius(ctx)
+      return NextResponse.json({ animals })
+    }
+
+    const pagina = Math.max(1, Number(paginaParam) || 1)
+    const midaPagina = Math.min(MIDA_PAGINA_MAX, Math.max(1, Number(params.get('midaPagina')) || 25))
+    const ordreColParam = params.get('ordreCol')
+    const ordreCol = COLUMNES_ORDRE_VALIDES.includes(ordreColParam as AnimalsOrdreCol)
+      ? (ordreColParam as AnimalsOrdreCol)
+      : undefined
+    const ordreDir = params.get('ordreDir') === 'desc' ? 'desc' : 'asc'
+    const numOrUndefined = (v: string | null) => (v ? Number(v) : undefined)
+
+    const { items, total } = await getAnimalsActiusPaginat(ctx, {
+      cerca,
+      ubicacioId: numOrUndefined(params.get('ubicacioId')),
+      zonaId: numOrUndefined(params.get('zonaId')),
+      cortId: numOrUndefined(params.get('cortId')),
+      lotId: numOrUndefined(params.get('lotId')),
+      enSupressio: params.get('enSupressio') === 'true',
+      ordreCol,
+      ordreDir,
+      pagina,
+      midaPagina,
+    })
+
+    return NextResponse.json({ animals: items, total, pagina, midaPagina })
   } catch (error) {
     console.error('[GET /api/animals]', error)
     return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })

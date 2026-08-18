@@ -1,22 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { TenantContext, Rol } from '@/lib/db/client'
 import { auditLog } from '@/lib/db/client'
-import { getTractaments, aplicarTractament, getAnimalIdsDelLot } from '@/lib/db/queries/sanitari'
+import { getTractamentsPaginat, aplicarTractament, getAnimalIdsDelLot } from '@/lib/db/queries/sanitari'
 import { aplicarTractamentSchema } from '@/lib/validators/sanitari'
+
+const MIDA_PAGINA_MAX = 100
 
 /**
  * GET /api/sanitari/tractaments
  *
- * Retorna els tractaments aplicats, amb el nom del medicament i el
- * DIB de l'animal, els més recents primer.
+ * Retorna els tractaments aplicats, paginats, amb el nom del
+ * medicament i el DIB de l'animal, els més recents primer.
  *
- * @param request - Petició entrant
- * @returns JSON { tractaments: TractamentAmbMedicament[] }, o 401
+ * @param request - Petició entrant; paràmetres opcionals `?pagina=`
+ * (per defecte 1) i `?midaPagina=` (per defecte 25, màxim 100)
+ * @returns JSON { tractaments, total, pagina, midaPagina }, o 401
  *
  * @remarks Control d'accés: lectura oberta als 3 rols (Treballador
  * només lectura, ampliació sobre docs/06_modul_sanitari.md, secció 1).
- * @remarks Multitenancy: delega a getTractaments
- * (src/lib/db/queries/sanitari.ts), aïllada via queryTenant/search_path.
+ * @remarks Paginació real (agost 2026): delega a
+ * getTractamentsPaginat (src/lib/db/queries/sanitari.ts) amb
+ * LIMIT/OFFSET al backend — abans hi havia un LIMIT 100 fix sense cap
+ * manera de veure tractaments més antics.
+ * @remarks Multitenancy: aïllada via queryTenant/search_path.
  */
 export async function GET(request: NextRequest) {
   const ctx: TenantContext = {
@@ -30,8 +36,12 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const tractaments = await getTractaments(ctx)
-    return NextResponse.json({ tractaments })
+    const params = request.nextUrl.searchParams
+    const pagina = Math.max(1, Number(params.get('pagina')) || 1)
+    const midaPagina = Math.min(MIDA_PAGINA_MAX, Math.max(1, Number(params.get('midaPagina')) || 25))
+
+    const { items, total } = await getTractamentsPaginat(ctx, pagina, midaPagina)
+    return NextResponse.json({ tractaments: items, total, pagina, midaPagina })
   } catch (error) {
     console.error('[GET /api/sanitari/tractaments]', error)
     return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })

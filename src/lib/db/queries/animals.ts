@@ -3,6 +3,45 @@ import type { AnimalActiu } from '@/types/db'
 import type { FiltresAnimals, FitxaAnimal } from '@/types/animals-extra'
 
 /**
+ * Columnes i joins compartits per totes les variants de "llistat
+ * d'animals actius" (getAnimalsActius, cercarPerDib,
+ * getAnimalsActiusPaginat) — abans es repetien literalment a cada
+ * funció; extret perquè un canvi (p. ex. un nou camp) no s'oblidi
+ * d'aplicar-se a alguna de les tres.
+ */
+const CAMPS_ANIMAL_ACTIU = `
+       a.id,
+       a.dib,
+       r.nom_raca       AS "nomRaca",
+       a.data_naixement AS "dataNaixement",
+       a.estat_salut    AS "estatSalut",
+       a.sexe,
+       l.nom_lot        AS "nomLot",
+       l.id             AS "lotId",
+       c.codi_cort      AS "codiCort",
+       c.id             AS "cortId",
+       z.nom            AS "nomZona",
+       z.id             AS "zonaId",
+       u.nom            AS "nomUbicacio",
+       u.id             AS "ubicacioId",
+       da.data_entrada  AS "dataEntrada",
+       (CURRENT_DATE - a.data_naixement) AS "edatDies",
+       EXISTS (SELECT 1 FROM v_animals_en_supressio s WHERE s.animal_id = a.id) AS "enSupressio",
+       up.pes_kg::double precision AS "ultimPesKg"`
+
+const FROM_ANIMALS_ACTIUS = `
+     FROM animals a
+     LEFT JOIN distribucio_animals da ON da.animal_id = a.id AND da.data_sortida IS NULL
+     LEFT JOIN lots l                 ON l.id = da.lot_id
+     LEFT JOIN corts c                ON c.id = da.cort_id
+     LEFT JOIN zones_infraestructura z ON z.id = COALESCE(c.zona_id, da.zona_id)
+     LEFT JOIN ubicacions u           ON u.id = z.ubicacio_id
+     LEFT JOIN races_cataleg r        ON r.id = a.raca_id
+     LEFT JOIN LATERAL (
+       SELECT pes_kg FROM registre_pes rp WHERE rp.animal_id = a.id ORDER BY rp.data DESC, rp.id DESC LIMIT 1
+     ) up ON TRUE`
+
+/**
  * Retorna tots els animals actius amb lot, cort, zona, ubicació i
  * edat calculada, incloent els seus ids (per al filtratge en
  * cascada) i si tenen bloqueig comercial actiu per supressió.
@@ -27,35 +66,8 @@ import type { FiltresAnimals, FitxaAnimal } from '@/types/animals-extra'
 export async function getAnimalsActius(ctx: TenantContext): Promise<AnimalActiu[]> {
   return queryTenant<AnimalActiu>(
     ctx,
-    `SELECT
-       a.id,
-       a.dib,
-       r.nom_raca       AS "nomRaca",
-       a.data_naixement AS "dataNaixement",
-       a.estat_salut    AS "estatSalut",
-       a.sexe,
-       l.nom_lot        AS "nomLot",
-       l.id             AS "lotId",
-       c.codi_cort      AS "codiCort",
-       c.id             AS "cortId",
-       z.nom            AS "nomZona",
-       z.id             AS "zonaId",
-       u.nom            AS "nomUbicacio",
-       u.id             AS "ubicacioId",
-       da.data_entrada  AS "dataEntrada",
-       (CURRENT_DATE - a.data_naixement) AS "edatDies",
-       EXISTS (SELECT 1 FROM v_animals_en_supressio s WHERE s.animal_id = a.id) AS "enSupressio",
-       up.pes_kg::double precision AS "ultimPesKg"
-     FROM animals a
-     LEFT JOIN distribucio_animals da ON da.animal_id = a.id AND da.data_sortida IS NULL
-     LEFT JOIN lots l                 ON l.id = da.lot_id
-     LEFT JOIN corts c                ON c.id = da.cort_id
-     LEFT JOIN zones_infraestructura z ON z.id = COALESCE(c.zona_id, da.zona_id)
-     LEFT JOIN ubicacions u           ON u.id = z.ubicacio_id
-     LEFT JOIN races_cataleg r        ON r.id = a.raca_id
-     LEFT JOIN LATERAL (
-       SELECT pes_kg FROM registre_pes rp WHERE rp.animal_id = a.id ORDER BY rp.data DESC, rp.id DESC LIMIT 1
-     ) up ON TRUE
+    `SELECT ${CAMPS_ANIMAL_ACTIU}
+     ${FROM_ANIMALS_ACTIUS}
      WHERE a.estat_actiu = TRUE
      ORDER BY a.dib`
   )
@@ -79,40 +91,107 @@ export async function cercarPerDib(
 ): Promise<AnimalActiu[]> {
   return queryTenant<AnimalActiu>(
     ctx,
-    `SELECT
-       a.id,
-       a.dib,
-       r.nom_raca       AS "nomRaca",
-       a.data_naixement AS "dataNaixement",
-       a.estat_salut    AS "estatSalut",
-       a.sexe,
-       l.nom_lot        AS "nomLot",
-       l.id             AS "lotId",
-       c.codi_cort      AS "codiCort",
-       c.id             AS "cortId",
-       z.nom            AS "nomZona",
-       z.id             AS "zonaId",
-       u.nom            AS "nomUbicacio",
-       u.id             AS "ubicacioId",
-       da.data_entrada  AS "dataEntrada",
-       (CURRENT_DATE - a.data_naixement) AS "edatDies",
-       EXISTS (SELECT 1 FROM v_animals_en_supressio s WHERE s.animal_id = a.id) AS "enSupressio",
-       up.pes_kg::double precision AS "ultimPesKg"
-     FROM animals a
-     LEFT JOIN distribucio_animals da ON da.animal_id = a.id AND da.data_sortida IS NULL
-     LEFT JOIN lots l                 ON l.id = da.lot_id
-     LEFT JOIN corts c                ON c.id = da.cort_id
-     LEFT JOIN zones_infraestructura z ON z.id = COALESCE(c.zona_id, da.zona_id)
-     LEFT JOIN ubicacions u           ON u.id = z.ubicacio_id
-     LEFT JOIN races_cataleg r        ON r.id = a.raca_id
-     LEFT JOIN LATERAL (
-       SELECT pes_kg FROM registre_pes rp WHERE rp.animal_id = a.id ORDER BY rp.data DESC, rp.id DESC LIMIT 1
-     ) up ON TRUE
+    `SELECT ${CAMPS_ANIMAL_ACTIU}
+     ${FROM_ANIMALS_ACTIUS}
      WHERE a.estat_actiu = TRUE AND a.dib ILIKE $1
      ORDER BY a.dib
      LIMIT 50`,
     [`%${terme}%`]
   )
+}
+
+export type AnimalsOrdreCol = 'dib' | 'nomRaca' | 'nomZona' | 'nomLot' | 'estatSalut' | 'edatDies'
+
+export type FiltresAnimalsPaginat = {
+  cerca?: string
+  ubicacioId?: number
+  zonaId?: number
+  cortId?: number
+  lotId?: number
+  enSupressio?: boolean
+  ordreCol?: AnimalsOrdreCol
+  ordreDir?: 'asc' | 'desc'
+  pagina: number
+  midaPagina: number
+}
+
+/** Whitelist de columnes ordenables — mai interpolar `ordreCol` directament al SQL. */
+const COLUMNES_ORDRE_PERMESES: Record<AnimalsOrdreCol, string> = {
+  dib: 'a.dib',
+  nomRaca: '"nomRaca"',
+  nomZona: '"nomZona"',
+  nomLot: '"nomLot"',
+  estatSalut: '"estatSalut"',
+  edatDies: '"edatDies"',
+}
+
+/**
+ * Versió paginada de getAnimalsActius, amb filtres (Granja/Zona/Cort/
+ * Lot/supressió), cerca per DIB i ordenació — tot resolt al backend
+ * amb LIMIT/OFFSET real, per a la taula principal d'Animals.
+ *
+ * @remarks NOMÉS s'usa des de GET /api/animals quan es passa el
+ * paràmetre `pagina` — getAnimalsActius/cercarPerDib es mantenen
+ * intactes per als altres consumidors (Moviment Animals, Omplir
+ * Cort, selector d'animal a Costos) que necessiten el llistat
+ * complet sense paginar.
+ * @remarks L'ordenació és sempre NULLS LAST (en ASC i en DESC) per
+ * replicar el comportament de l'antic sort en memòria al client.
+ * @remarks Multitenancy: aïllat via queryTenant/search_path.
+ */
+export async function getAnimalsActiusPaginat(
+  ctx: TenantContext,
+  filtres: FiltresAnimalsPaginat
+): Promise<{ items: AnimalActiu[]; total: number }> {
+  const condicions: string[] = ['a.estat_actiu = TRUE']
+  const params: unknown[] = []
+
+  if (filtres.cerca) {
+    params.push(`%${filtres.cerca}%`)
+    condicions.push(`a.dib ILIKE $${params.length}`)
+  }
+  if (filtres.ubicacioId !== undefined) {
+    params.push(filtres.ubicacioId)
+    condicions.push(`u.id = $${params.length}`)
+  }
+  if (filtres.zonaId !== undefined) {
+    params.push(filtres.zonaId)
+    condicions.push(`z.id = $${params.length}`)
+  }
+  if (filtres.cortId !== undefined) {
+    params.push(filtres.cortId)
+    condicions.push(`c.id = $${params.length}`)
+  }
+  if (filtres.lotId !== undefined) {
+    params.push(filtres.lotId)
+    condicions.push(`l.id = $${params.length}`)
+  }
+  if (filtres.enSupressio) {
+    condicions.push(`EXISTS (SELECT 1 FROM v_animals_en_supressio s WHERE s.animal_id = a.id)`)
+  }
+
+  const where = condicions.join(' AND ')
+  const columnaOrdre = COLUMNES_ORDRE_PERMESES[filtres.ordreCol ?? 'dib'] ?? 'a.dib'
+  const direccio = filtres.ordreDir === 'desc' ? 'DESC' : 'ASC'
+
+  const [totalRows, items] = await Promise.all([
+    queryTenant<{ total: string }>(
+      ctx,
+      `SELECT COUNT(*)::text AS total ${FROM_ANIMALS_ACTIUS} WHERE ${where}`,
+      params
+    ),
+    queryTenant<AnimalActiu>(
+      ctx,
+      `SELECT ${CAMPS_ANIMAL_ACTIU}
+       ${FROM_ANIMALS_ACTIUS}
+       WHERE ${where}
+       ORDER BY ${columnaOrdre} ${direccio} NULLS LAST, a.dib ASC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, filtres.midaPagina, (filtres.pagina - 1) * filtres.midaPagina]
+    ),
+  ])
+
+  return { items, total: Number(totalRows[0]?.total ?? 0) }
 }
 
 /**

@@ -1,20 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { TenantContext, Rol } from '@/lib/db/client'
-import { getHistorialConsums } from '@/lib/db/queries/logistica'
+import { getHistorialConsumsPaginat } from '@/lib/db/queries/logistica'
+
+const MIDA_PAGINA_MAX = 100
 
 /**
  * GET /api/logistica/historial
  *
  * Retorna l'historial de consums (pinso i farratge/palla) dins d'un
- * rang de dates, per a la pantalla d'Historial del mòdul Magatzems.
+ * rang de dates, paginat, per a la pantalla d'Historial del mòdul
+ * Magatzems.
  *
- * @param request - Petició entrant. Query params: dataInici, dataFi (AAAA-MM-DD, tots dos obligatoris)
- * @returns JSON { historial: ConsumHistorial[] }, o 400/401/403
+ * @param request - Petició entrant. Query params: dataInici, dataFi
+ * (AAAA-MM-DD, tots dos obligatoris), `tipusOrigen` ('sitja' |
+ * 'magatzem', opcional), `cerca` (opcional), `pagina`/`midaPagina`
+ * (opcionals, per defecte 1/25)
+ * @returns JSON { historial, total, pagina, midaPagina }, o 400/401/403
  *
  * @remarks Control d'accés: Admin i Treballador. Veterinari sense
  * accés (docs/09_modul_logistica_farratges.md, secció 1).
- * @remarks Multitenancy: delega a getHistorialConsums
- * (src/lib/db/queries/logistica.ts), aïllada via queryTenant/search_path.
+ * @remarks Paginació real (agost 2026): delega a
+ * getHistorialConsumsPaginat (src/lib/db/queries/logistica.ts) amb
+ * LIMIT/OFFSET al backend — el filtre per tipus d'origen i la cerca
+ * de text, que abans es resolien al client, ara també viatgen com a
+ * paràmetres perquè la paginació sigui correcta sota qualsevol filtre.
+ * @remarks Multitenancy: aïllada via queryTenant/search_path.
  */
 export async function GET(request: NextRequest) {
   const ctx: TenantContext = {
@@ -37,9 +47,26 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Cal indicar dataInici i dataFi' }, { status: 400 })
   }
 
+  const tipusOrigenParam = searchParams.get('tipusOrigen')
+  const tipusOrigen =
+    tipusOrigenParam === 'sitja' || tipusOrigenParam === 'magatzem' ? tipusOrigenParam : undefined
+  const cerca = searchParams.get('cerca')?.trim() || undefined
+  const pagina = Math.max(1, Number(searchParams.get('pagina')) || 1)
+  const midaPagina = Math.min(
+    MIDA_PAGINA_MAX,
+    Math.max(1, Number(searchParams.get('midaPagina')) || 25)
+  )
+
   try {
-    const historial = await getHistorialConsums(ctx, { dataInici, dataFi })
-    return NextResponse.json({ historial })
+    const { items, total } = await getHistorialConsumsPaginat(ctx, {
+      dataInici,
+      dataFi,
+      tipusOrigen,
+      cerca,
+      pagina,
+      midaPagina,
+    })
+    return NextResponse.json({ historial: items, total, pagina, midaPagina })
   } catch (error) {
     console.error('[GET /api/logistica/historial]', error)
     return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })

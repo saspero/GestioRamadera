@@ -11,6 +11,19 @@ export const queryKeys = {
   animals: {
     all: ['animals'] as const,
     llistat: (cerca: string) => ['animals', 'llistat', cerca] as const,
+    /** Paginació real al backend (TaulaAnimals) — clau separada de `llistat` perquè inclou filtres/ordre/pàgina. */
+    llistatPaginat: (params: {
+      cerca: string
+      ubicacioId: number | null
+      zonaId: number | null
+      cortId: number | null
+      lotId: number | null
+      enSupressio: boolean
+      ordreCol: string | null
+      ordreDir: 'asc' | 'desc'
+      pagina: number
+      midaPagina: number
+    }) => ['animals', 'llistat-paginat', params] as const,
     fitxa: (id: number) => ['animals', 'fitxa', id] as const,
     filtres: ['animals', 'filtres'] as const,
     catalegs: ['animals', 'catalegs'] as const,
@@ -28,6 +41,9 @@ export const queryKeys = {
     medicaments: ['sanitari', 'medicaments'] as const,
     medicamentsCataleg: ['sanitari', 'medicaments-cataleg'] as const,
     tractaments: ['sanitari', 'tractaments'] as const,
+    /** Paginació real (TaulaTractaments) — nesteja sota `tractaments` perquè invalidateQueries hi segueixi fent match. */
+    tractamentsPaginat: (pagina: number, midaPagina: number) =>
+      ['sanitari', 'tractaments', 'paginat', pagina, midaPagina] as const,
   },
   logistica: {
     estoc: ['logistica', 'estoc'] as const,
@@ -37,7 +53,15 @@ export const queryKeys = {
     tipusPinso: ['logistica', 'tipus-pinso'] as const,
     tipusMagatzem: ['logistica', 'tipus-magatzem'] as const,
     tipusLlet: ['logistica', 'tipus-llet'] as const,
-    historial: (dataInici: string, dataFi: string) => ['logistica', 'historial', dataInici, dataFi] as const,
+    /** Paginació real (agost 2026): inclou tipusOrigen/cerca/pagina — abans es filtraven al client. */
+    historial: (params: {
+      dataInici: string
+      dataFi: string
+      tipusOrigen: string
+      cerca: string
+      pagina: number
+      midaPagina: number
+    }) => ['logistica', 'historial', params] as const,
     entradesPendents: ['logistica', 'entrades-pendents'] as const,
   },
   arxiu: {
