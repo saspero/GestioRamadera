@@ -56,7 +56,14 @@ export function TaulaEstoc({ estoc, carregant, potGestionar, onCanviarEstat }: T
             <th className="px-4 py-2 font-medium">Estoc</th>
             <th className="px-4 py-2 font-medium">% Ocupació</th>
             <th className="px-4 py-2 font-medium">Estat</th>
-            <th className="px-4 py-2 font-medium">Alerta</th>
+            <th className="px-4 py-2 font-medium">
+              <span
+                className="cursor-help border-b border-dotted border-gray-400"
+                title="Normal: estoc per sobre del mínim. Baix: estoc igual o per sota del mínim configurat. Esgotat: estoc a 0."
+              >
+                Alerta
+              </span>
+            </th>
             {potGestionar && <th className="px-4 py-2 font-medium"></th>}
           </tr>
         </thead>
