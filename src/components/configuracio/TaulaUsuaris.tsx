@@ -2,6 +2,7 @@
 
 import { Pencil, KeyRound } from 'lucide-react'
 import { formatDate } from '@/lib/format'
+import { DataTable, type ColumnaDataTable } from '@/components/ui/DataTable'
 import type { UsuariTenant } from '@/types/configuracio'
 
 type TaulaUsuarisProps = {
@@ -36,78 +37,83 @@ export function TaulaUsuaris({
   onEditar,
   onCanviarContrasenya,
 }: TaulaUsuarisProps) {
+  const columnes: ColumnaDataTable<UsuariTenant>[] = [
+    {
+      key: 'nom',
+      label: 'Nom',
+      cellClassName: 'font-medium text-gray-900',
+      render: (u) => (
+        <>
+          {u.nom}
+          {u.id === usuariActualId && <span className="text-xs text-gray-400 ml-1">(tu)</span>}
+        </>
+      ),
+    },
+    { key: 'email', label: 'Email', render: (u) => u.email },
+    {
+      key: 'rol',
+      label: 'Rol',
+      render: (u) => (
+        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${COLORS_ROL[u.rol]}`}>{u.rol}</span>
+      ),
+    },
+    {
+      key: 'estat',
+      label: 'Estat',
+      render: (u) => (
+        <span
+          className={`px-2 py-0.5 rounded-full text-xs font-medium ${u.actiu ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}
+        >
+          {u.actiu ? 'Actiu' : 'Inactiu'}
+        </span>
+      ),
+    },
+    {
+      key: 'darrerAcces',
+      label: 'Darrer accés',
+      render: (u) => (u.darrerAcces ? formatDate(u.darrerAcces) : '—'),
+    },
+    {
+      key: 'timeout',
+      label: 'Timeout inactivitat',
+      render: (u) =>
+        u.timeoutInactivitatMinuts === null
+          ? 'Hereta el general'
+          : u.timeoutInactivitatMinuts === 0
+            ? 'Desactivat'
+            : `${u.timeoutInactivitatMinuts} min`,
+    },
+    {
+      key: 'accions',
+      label: '',
+      render: (u) => (
+        <div className="flex gap-1">
+          <button
+            onClick={() => onEditar(u)}
+            className="p-1.5 rounded-lg hover:bg-gray-100"
+            aria-label={`Editar ${u.nom}`}
+          >
+            <Pencil size={14} />
+          </button>
+          <button
+            onClick={() => onCanviarContrasenya(u)}
+            className="p-1.5 rounded-lg hover:bg-gray-100"
+            aria-label={`Canviar contrasenya de ${u.nom}`}
+          >
+            <KeyRound size={14} />
+          </button>
+        </div>
+      ),
+    },
+  ]
+
   return (
-    <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left text-gray-500 border-b border-gray-100 bg-gray-50">
-            <th className="px-4 py-2 font-medium">Nom</th>
-            <th className="px-4 py-2 font-medium">Email</th>
-            <th className="px-4 py-2 font-medium">Rol</th>
-            <th className="px-4 py-2 font-medium">Estat</th>
-            <th className="px-4 py-2 font-medium">Darrer accés</th>
-            <th className="px-4 py-2 font-medium">Timeout inactivitat</th>
-            <th className="px-4 py-2 font-medium"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {carregant ? (
-            <tr><td colSpan={7} className="px-4 py-6 text-center text-gray-500">Carregant...</td></tr>
-          ) : usuaris.length === 0 ? (
-            <tr><td colSpan={7} className="px-4 py-6 text-center text-gray-500">Cap usuari donat d&apos;alta.</td></tr>
-          ) : (
-            usuaris.map((u) => (
-              <tr key={u.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
-                <td className="px-4 py-2.5 font-medium text-gray-900">
-                  {u.nom}
-                  {u.id === usuariActualId && (
-                    <span className="text-xs text-gray-400 ml-1">(tu)</span>
-                  )}
-                </td>
-                <td className="px-4 py-2.5 text-gray-700">{u.email}</td>
-                <td className="px-4 py-2.5">
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${COLORS_ROL[u.rol]}`}>
-                    {u.rol}
-                  </span>
-                </td>
-                <td className="px-4 py-2.5">
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${u.actiu ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                    {u.actiu ? 'Actiu' : 'Inactiu'}
-                  </span>
-                </td>
-                <td className="px-4 py-2.5 text-gray-700">
-                  {u.darrerAcces ? formatDate(u.darrerAcces) : '—'}
-                </td>
-                <td className="px-4 py-2.5 text-gray-700">
-                  {u.timeoutInactivitatMinuts === null
-                    ? 'Hereta el general'
-                    : u.timeoutInactivitatMinuts === 0
-                      ? 'Desactivat'
-                      : `${u.timeoutInactivitatMinuts} min`}
-                </td>
-                <td className="px-4 py-2.5">
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => onEditar(u)}
-                      className="p-1.5 rounded-lg hover:bg-gray-100"
-                      aria-label={`Editar ${u.nom}`}
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      onClick={() => onCanviarContrasenya(u)}
-                      className="p-1.5 rounded-lg hover:bg-gray-100"
-                      aria-label={`Canviar contrasenya de ${u.nom}`}
-                    >
-                      <KeyRound size={14} />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      columnes={columnes}
+      dades={usuaris}
+      keyExtractor={(u) => u.id}
+      carregant={carregant}
+      buitMissatge="Cap usuari donat d'alta."
+    />
   )
 }

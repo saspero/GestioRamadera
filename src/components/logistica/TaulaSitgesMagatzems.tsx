@@ -2,6 +2,7 @@
 
 import { Pencil, Trash2 } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
+import { DataTable, type ColumnaDataTable } from '@/components/ui/DataTable'
 import type { Sitja, MagatzemFarratge } from '@/types/logistica'
 
 type TaulaSitgesMagatzemsProps = {
@@ -12,6 +13,16 @@ type TaulaSitgesMagatzemsProps = {
   onEditarMagatzem: (magatzem: MagatzemFarratge) => void
   onEliminarSitja: (sitja: Sitja) => void
   onEliminarMagatzem: (magatzem: MagatzemFarratge) => void
+}
+
+function badgeEstat(estat: 'Actiu' | 'Deshabilitat') {
+  return (
+    <span
+      className={`px-2 py-0.5 rounded-full text-xs font-medium ${estat === 'Actiu' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}
+    >
+      {estat}
+    </span>
+  )
 }
 
 /**
@@ -38,120 +49,94 @@ export function TaulaSitgesMagatzems({
   onEliminarSitja,
   onEliminarMagatzem,
 }: TaulaSitgesMagatzemsProps) {
+  const columnesSitges: ColumnaDataTable<Sitja>[] = [
+    { key: 'nom', label: 'Nom', cellClassName: 'font-medium text-gray-900', render: (s) => s.nom },
+    { key: 'granja', label: 'Granja', render: (s) => s.nomUbicacio },
+    { key: 'tipus', label: 'Tipus de pinso', render: (s) => s.nomTipusPinso ?? '—' },
+    { key: 'estoc', label: 'Estoc (kg)', alinea: 'right', render: (s) => formatNumber(s.estocActualKg) },
+    { key: 'estat', label: 'Estat', render: (s) => badgeEstat(s.estat) },
+    ...(potGestionar
+      ? [
+          {
+            key: 'accions',
+            label: '',
+            render: (s: Sitja) => (
+              <div className="flex gap-1">
+                <button
+                  onClick={() => onEditarSitja(s)}
+                  className="p-1.5 rounded-lg hover:bg-gray-100"
+                  aria-label={`Editar ${s.nom}`}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  onClick={() => onEliminarSitja(s)}
+                  className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100"
+                  aria-label={`Eliminar ${s.nom}`}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ),
+          } satisfies ColumnaDataTable<Sitja>,
+        ]
+      : []),
+  ]
+
+  const columnesMagatzems: ColumnaDataTable<MagatzemFarratge>[] = [
+    { key: 'nom', label: 'Nom', cellClassName: 'font-medium text-gray-900', render: (m) => m.nom },
+    { key: 'granja', label: 'Granja', render: (m) => m.nomUbicacio },
+    { key: 'tipus', label: 'Tipus', render: (m) => m.nomTipusMagatzem },
+    { key: 'estoc', label: 'Estoc (tones)', alinea: 'right', render: (m) => formatNumber(m.estocActualTones) },
+    { key: 'estat', label: 'Estat', render: (m) => badgeEstat(m.estat) },
+    ...(potGestionar
+      ? [
+          {
+            key: 'accions',
+            label: '',
+            render: (m: MagatzemFarratge) => (
+              <div className="flex gap-1">
+                <button
+                  onClick={() => onEditarMagatzem(m)}
+                  className="p-1.5 rounded-lg hover:bg-gray-100"
+                  aria-label={`Editar ${m.nom}`}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  onClick={() => onEliminarMagatzem(m)}
+                  className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100"
+                  aria-label={`Eliminar ${m.nom}`}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ),
+          } satisfies ColumnaDataTable<MagatzemFarratge>,
+        ]
+      : []),
+  ]
+
   return (
     <div className="space-y-6">
       <div>
         <h3 className="text-sm font-semibold text-gray-900 mb-2">Sitges</h3>
-        <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-gray-500 border-b border-gray-100 bg-gray-50">
-                <th className="px-4 py-2 font-medium">Nom</th>
-                <th className="px-4 py-2 font-medium">Granja</th>
-                <th className="px-4 py-2 font-medium">Tipus de pinso</th>
-                <th className="px-4 py-2 font-medium text-right">Estoc (kg)</th>
-                <th className="px-4 py-2 font-medium">Estat</th>
-                {potGestionar && <th className="px-4 py-2 font-medium"></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {sitges.length === 0 ? (
-                <tr><td colSpan={potGestionar ? 6 : 5} className="px-4 py-6 text-center text-gray-500">Cap sitja creada.</td></tr>
-              ) : (
-                sitges.map((s) => (
-                  <tr key={s.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
-                    <td className="px-4 py-2.5 font-medium text-gray-900">{s.nom}</td>
-                    <td className="px-4 py-2.5 text-gray-700">{s.nomUbicacio}</td>
-                    <td className="px-4 py-2.5 text-gray-700">{s.nomTipusPinso ?? '—'}</td>
-                    <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(s.estocActualKg)}</td>
-                    <td className="px-4 py-2.5">
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${s.estat === 'Actiu' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                        {s.estat}
-                      </span>
-                    </td>
-                    {potGestionar && (
-                      <td className="px-4 py-2.5">
-                        <div className="flex gap-1">
-                          <button
-                            onClick={() => onEditarSitja(s)}
-                            className="p-1.5 rounded-lg hover:bg-gray-100"
-                            aria-label={`Editar ${s.nom}`}
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            onClick={() => onEliminarSitja(s)}
-                            className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100"
-                            aria-label={`Eliminar ${s.nom}`}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          columnes={columnesSitges}
+          dades={sitges}
+          keyExtractor={(s) => s.id}
+          buitMissatge="Cap sitja creada."
+        />
       </div>
 
       <div>
         <h3 className="text-sm font-semibold text-gray-900 mb-2">Magatzems</h3>
-        <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-gray-500 border-b border-gray-100 bg-gray-50">
-                <th className="px-4 py-2 font-medium">Nom</th>
-                <th className="px-4 py-2 font-medium">Granja</th>
-                <th className="px-4 py-2 font-medium">Tipus</th>
-                <th className="px-4 py-2 font-medium text-right">Estoc (tones)</th>
-                <th className="px-4 py-2 font-medium">Estat</th>
-                {potGestionar && <th className="px-4 py-2 font-medium"></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {magatzems.length === 0 ? (
-                <tr><td colSpan={potGestionar ? 6 : 5} className="px-4 py-6 text-center text-gray-500">Cap magatzem creat.</td></tr>
-              ) : (
-                magatzems.map((m) => (
-                  <tr key={m.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
-                    <td className="px-4 py-2.5 font-medium text-gray-900">{m.nom}</td>
-                    <td className="px-4 py-2.5 text-gray-700">{m.nomUbicacio}</td>
-                    <td className="px-4 py-2.5 text-gray-700">{m.nomTipusMagatzem}</td>
-                    <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(m.estocActualTones)}</td>
-                    <td className="px-4 py-2.5">
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${m.estat === 'Actiu' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                        {m.estat}
-                      </span>
-                    </td>
-                    {potGestionar && (
-                      <td className="px-4 py-2.5">
-                        <div className="flex gap-1">
-                          <button
-                            onClick={() => onEditarMagatzem(m)}
-                            className="p-1.5 rounded-lg hover:bg-gray-100"
-                            aria-label={`Editar ${m.nom}`}
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            onClick={() => onEliminarMagatzem(m)}
-                            className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100"
-                            aria-label={`Eliminar ${m.nom}`}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          columnes={columnesMagatzems}
+          dades={magatzems}
+          keyExtractor={(m) => m.id}
+          buitMissatge="Cap magatzem creat."
+        />
       </div>
     </div>
   )
