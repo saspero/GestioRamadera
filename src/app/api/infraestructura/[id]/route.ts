@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
-import type { TenantContext, Rol } from '@/lib/db/client'
+import { NextResponse } from 'next/server'
 import { auditLog } from '@/lib/db/client'
+import { withTenantContext } from '@/lib/api/withTenantContext'
 import { actualitzarUbicacio, eliminarUbicacio } from '@/lib/db/queries/infraestructura'
 import { actualitzarUbicacioSchema } from '@/lib/validators/infraestructura'
 
@@ -10,32 +10,15 @@ import { actualitzarUbicacioSchema } from '@/lib/validators/infraestructura'
  * Actualitza el nom o codi de pastura extensiu d'una ubicació existent.
  *
  * @param request - Body: { nom, codiPasturaExtensiu? }
- * @param context - Paràmetres de ruta amb l'id de la ubicació
  * @returns JSON { ok: true }, o error 400/401/403/500
  *
  * @remarks Control d'accés: Admin i Veterinari.
  * @remarks Multitenancy: delega a actualitzarUbicacio
  * (src/lib/db/queries/infraestructura.ts), aïllada via queryTenant/search_path.
  */
-export async function PATCH(
-  request: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
-
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin' && ctx.rol !== 'Veterinari') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
-  }
-
-  try {
-    const { id } = await context.params
+export const PATCH = withTenantContext<{ id: string }>(
+  { rolsPermesos: ['Admin', 'Veterinari'] },
+  async (request, ctx, { id }) => {
     const body = await request.json()
     const parsed = actualitzarUbicacioSchema.safeParse(body)
     if (!parsed.success) {
@@ -51,11 +34,8 @@ export async function PATCH(
     })
 
     return NextResponse.json({ ok: true })
-  } catch (error) {
-    console.error('[PATCH /api/infraestructura/[id]]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
   }
-}
+)
 
 /**
  * DELETE /api/infraestructura/[id]
@@ -63,35 +43,15 @@ export async function PATCH(
  * Elimina una ubicació (granja), sempre que no tingui cap zona al
  * seu interior.
  *
- * @param request - Petició entrant
- * @param context - Paràmetres de ruta amb l'id de la ubicació
  * @returns JSON { ok: true }, o error 401/403/409/500
  *
  * @remarks Control d'accés: Admin i Veterinari.
  * @remarks Multitenancy: delega a eliminarUbicacio
  * (src/lib/db/queries/infraestructura.ts), aïllada via queryTenant/search_path.
  */
-export async function DELETE(
-  request: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
-  const tenantId = Number(request.headers.get('x-tenant-id'))
-
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin' && ctx.rol !== 'Veterinari') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
-  }
-
-  try {
-    const { id } = await context.params
-
+export const DELETE = withTenantContext<{ id: string }>(
+  { rolsPermesos: ['Admin', 'Veterinari'] },
+  async (request, ctx, { id }) => {
     try {
       await eliminarUbicacio(ctx, Number(id))
     } catch (dbError) {
@@ -103,7 +63,7 @@ export async function DELETE(
     }
 
     await auditLog({
-      tenantId,
+      tenantId: ctx.tenantId,
       userId: ctx.userId,
       accio: 'ELIMINAR_UBICACIO',
       taulaAfectada: 'ubicacions',
@@ -112,8 +72,5 @@ export async function DELETE(
     })
 
     return NextResponse.json({ ok: true })
-  } catch (error) {
-    console.error('[DELETE /api/infraestructura/[id]]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
   }
-}
+)

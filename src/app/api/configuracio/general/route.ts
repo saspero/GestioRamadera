@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
-import type { TenantContext, Rol } from '@/lib/db/client'
+import { NextResponse } from 'next/server'
+import { withTenantContext } from '@/lib/api/withTenantContext'
 import { getConfiguracioGeneral, actualitzarConfiguracioGeneral } from '@/lib/db/queries/configuracio'
 import { actualitzarConfiguracioGeneralSchema } from '@/lib/validators/configuracio'
 
@@ -12,28 +12,10 @@ import { actualitzarConfiguracioGeneralSchema } from '@/lib/validators/configura
  * @remarks Multitenancy: delega a getConfiguracioGeneral, aïllada
  * via queryTenant/search_path.
  */
-export async function GET(request: NextRequest) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
-
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
-  }
-
-  try {
-    const configuracio = await getConfiguracioGeneral(ctx)
-    return NextResponse.json(configuracio)
-  } catch (error) {
-    console.error('[GET /api/configuracio/general]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
-  }
-}
+export const GET = withTenantContext({ rolsPermesos: ['Admin'] }, async (_request, ctx) => {
+  const configuracio = await getConfiguracioGeneral(ctx)
+  return NextResponse.json(configuracio)
+})
 
 /**
  * PATCH /api/configuracio/general
@@ -44,34 +26,16 @@ export async function GET(request: NextRequest) {
  * @remarks Multitenancy: delega a actualitzarConfiguracioGeneral,
  * aïllada via queryTenant/search_path.
  */
-export async function PATCH(request: NextRequest) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
+export const PATCH = withTenantContext({ rolsPermesos: ['Admin'] }, async (request, ctx) => {
+  const body = await request.json()
+  const parsed = actualitzarConfiguracioGeneralSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Dades incorrectes', details: parsed.error.flatten() },
+      { status: 400 }
+    )
   }
 
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
-  }
-
-  try {
-    const body = await request.json()
-    const parsed = actualitzarConfiguracioGeneralSchema.safeParse(body)
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Dades incorrectes', details: parsed.error.flatten() },
-        { status: 400 }
-      )
-    }
-
-    await actualitzarConfiguracioGeneral(ctx, parsed.data)
-    return NextResponse.json({ ok: true })
-  } catch (error) {
-    console.error('[PATCH /api/configuracio/general]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
-  }
-}
+  await actualitzarConfiguracioGeneral(ctx, parsed.data)
+  return NextResponse.json({ ok: true })
+})

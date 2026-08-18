@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
-import type { TenantContext, Rol } from '@/lib/db/client'
+import { NextResponse } from 'next/server'
 import { auditLog } from '@/lib/db/client'
+import { withTenantContext } from '@/lib/api/withTenantContext'
 import { getTractamentsPaginat, aplicarTractament, getAnimalIdsDelLot } from '@/lib/db/queries/sanitari'
 import { aplicarTractamentSchema } from '@/lib/validators/sanitari'
 
@@ -24,29 +24,14 @@ const MIDA_PAGINA_MAX = 100
  * manera de veure tractaments més antics.
  * @remarks Multitenancy: aïllada via queryTenant/search_path.
  */
-export async function GET(request: NextRequest) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
+export const GET = withTenantContext({}, async (request, ctx) => {
+  const params = request.nextUrl.searchParams
+  const pagina = Math.max(1, Number(params.get('pagina')) || 1)
+  const midaPagina = Math.min(MIDA_PAGINA_MAX, Math.max(1, Number(params.get('midaPagina')) || 25))
 
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-
-  try {
-    const params = request.nextUrl.searchParams
-    const pagina = Math.max(1, Number(params.get('pagina')) || 1)
-    const midaPagina = Math.min(MIDA_PAGINA_MAX, Math.max(1, Number(params.get('midaPagina')) || 25))
-
-    const { items, total } = await getTractamentsPaginat(ctx, pagina, midaPagina)
-    return NextResponse.json({ tractaments: items, total, pagina, midaPagina })
-  } catch (error) {
-    console.error('[GET /api/sanitari/tractaments]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
-  }
-}
+  const { items, total } = await getTractamentsPaginat(ctx, pagina, midaPagina)
+  return NextResponse.json({ tractaments: items, total, pagina, midaPagina })
+})
 
 /**
  * POST /api/sanitari/tractaments
@@ -74,78 +59,56 @@ export async function GET(request: NextRequest) {
  * aplicarTractament (src/lib/db/queries/sanitari.ts), aïllades via
  * queryTenant/search_path.
  */
-export async function POST(request: NextRequest) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
-  const tenantId = Number(request.headers.get('x-tenant-id'))
+export const POST = withTenantContext({ rolsPermesos: ['Admin', 'Veterinari'] }, async (request, ctx) => {
+  const body = await request.json()
+  const lotId = typeof body.lotId === 'number' ? body.lotId : undefined
 
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin' && ctx.rol !== 'Veterinari') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
+  let animalIds = body.animalIds
+  if (lotId !== undefined) {
+    animalIds = await getAnimalIdsDelLot(ctx, lotId)
+    if (animalIds.length === 0) {
+      return NextResponse.json({ error: 'El lot seleccionat no té animals actius' }, { status: 400 })
+    }
   }
 
+  const parsed = aplicarTractamentSchema.safeParse({ ...body, animalIds })
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Dades incorrectes', details: parsed.error.flatten() },
+      { status: 400 }
+    )
+  }
+
+  let resultat
   try {
-    const body = await request.json()
-    const lotId = typeof body.lotId === 'number' ? body.lotId : undefined
-
-    let animalIds = body.animalIds
-    if (lotId !== undefined) {
-      animalIds = await getAnimalIdsDelLot(ctx, lotId)
-      if (animalIds.length === 0) {
-        return NextResponse.json(
-          { error: 'El lot seleccionat no té animals actius' },
-          { status: 400 }
-        )
-      }
-    }
-
-    const parsed = aplicarTractamentSchema.safeParse({ ...body, animalIds })
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Dades incorrectes', details: parsed.error.flatten() },
-        { status: 400 }
-      )
-    }
-
-    let resultat
-    try {
-      resultat = await aplicarTractament(ctx, {
-        ...parsed.data,
-        dataFiPrevista: parsed.data.dataFiPrevista || undefined,
-        unitatDosi: parsed.data.unitatDosi || undefined,
-        notes: parsed.data.notes || undefined,
-      })
-    } catch (dbError) {
-      const esEstocInsuficient =
-        dbError instanceof Error &&
-        (dbError.message.startsWith('ESTOC_INSUFICIENT') ||
-          dbError.message.includes('medicaments_nombre_unitats_valid'))
-      if (esEstocInsuficient) {
-        const missatge = dbError.message.startsWith('ESTOC_INSUFICIENT')
-          ? dbError.message.replace('ESTOC_INSUFICIENT: ', '')
-          : 'No hi ha prou medicament disponible'
-        return NextResponse.json({ error: missatge }, { status: 409 })
-      }
-      throw dbError
-    }
-
-    await auditLog({
-      tenantId,
-      userId: ctx.userId,
-      accio: 'APLICAR_TRACTAMENT',
-      taulaAfectada: 'tractaments',
-      dadesJson: { ...parsed.data, lotId },
-      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+    resultat = await aplicarTractament(ctx, {
+      ...parsed.data,
+      dataFiPrevista: parsed.data.dataFiPrevista || undefined,
+      unitatDosi: parsed.data.unitatDosi || undefined,
+      notes: parsed.data.notes || undefined,
     })
-
-    return NextResponse.json(resultat)
-  } catch (error) {
-    console.error('[POST /api/sanitari/tractaments]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
+  } catch (dbError) {
+    const esEstocInsuficient =
+      dbError instanceof Error &&
+      (dbError.message.startsWith('ESTOC_INSUFICIENT') ||
+        dbError.message.includes('medicaments_nombre_unitats_valid'))
+    if (esEstocInsuficient) {
+      const missatge = dbError.message.startsWith('ESTOC_INSUFICIENT')
+        ? dbError.message.replace('ESTOC_INSUFICIENT: ', '')
+        : 'No hi ha prou medicament disponible'
+      return NextResponse.json({ error: missatge }, { status: 409 })
+    }
+    throw dbError
   }
-}
+
+  await auditLog({
+    tenantId: ctx.tenantId,
+    userId: ctx.userId,
+    accio: 'APLICAR_TRACTAMENT',
+    taulaAfectada: 'tractaments',
+    dadesJson: { ...parsed.data, lotId },
+    ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+  })
+
+  return NextResponse.json(resultat)
+})

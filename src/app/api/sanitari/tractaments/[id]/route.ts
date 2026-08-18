@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
-import type { TenantContext, Rol } from '@/lib/db/client'
+import { NextResponse } from 'next/server'
 import { auditLog } from '@/lib/db/client'
+import { withTenantContext } from '@/lib/api/withTenantContext'
 import { actualitzarTractament, eliminarTractament } from '@/lib/db/queries/sanitari'
 import { actualitzarTractamentSchema, eliminarTractamentSchema } from '@/lib/validators/sanitari'
 
@@ -13,25 +13,9 @@ import { actualitzarTractamentSchema, eliminarTractamentSchema } from '@/lib/val
  * @remarks Multitenancy: delega a actualitzarTractament, aïllada via
  * queryTenant/search_path.
  */
-export async function PATCH(
-  request: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
-
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin' && ctx.rol !== 'Veterinari') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
-  }
-
-  try {
-    const { id } = await context.params
+export const PATCH = withTenantContext<{ id: string }>(
+  { rolsPermesos: ['Admin', 'Veterinari'] },
+  async (request, ctx, { id }) => {
     const body = await request.json()
     const parsed = actualitzarTractamentSchema.safeParse(body)
     if (!parsed.success) {
@@ -47,11 +31,8 @@ export async function PATCH(
       notes: parsed.data.notes || undefined,
     })
     return NextResponse.json({ ok: true })
-  } catch (error) {
-    console.error('[PATCH /api/sanitari/tractaments/[id]]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
   }
-}
+)
 
 /**
  * DELETE /api/sanitari/tractaments/[id]
@@ -67,26 +48,9 @@ export async function PATCH(
  * @remarks Multitenancy: delega a eliminarTractament, aïllada via
  * queryTenant/search_path.
  */
-export async function DELETE(
-  request: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
-  const tenantId = Number(request.headers.get('x-tenant-id'))
-
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin' && ctx.rol !== 'Veterinari') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
-  }
-
-  try {
-    const { id } = await context.params
+export const DELETE = withTenantContext<{ id: string }>(
+  { rolsPermesos: ['Admin', 'Veterinari'] },
+  async (request, ctx, { id }) => {
     const body = await request.json()
     const parsed = eliminarTractamentSchema.safeParse(body)
     if (!parsed.success) {
@@ -106,7 +70,7 @@ export async function DELETE(
     }
 
     await auditLog({
-      tenantId,
+      tenantId: ctx.tenantId,
       userId: ctx.userId,
       accio: 'ELIMINAR_TRACTAMENT',
       taulaAfectada: 'tractaments',
@@ -116,8 +80,5 @@ export async function DELETE(
     })
 
     return NextResponse.json({ ok: true })
-  } catch (error) {
-    console.error('[DELETE /api/sanitari/tractaments/[id]]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
   }
-}
+)

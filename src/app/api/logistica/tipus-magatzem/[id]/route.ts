@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
-import type { TenantContext, Rol } from '@/lib/db/client'
+import { NextResponse } from 'next/server'
+import { withTenantContext } from '@/lib/api/withTenantContext'
 import { actualitzarTipusMagatzem, eliminarTipusMagatzem } from '@/lib/db/queries/logistica'
 import { actualitzarTipusMagatzemSchema } from '@/lib/validators/logistica'
 
@@ -12,25 +12,9 @@ import { actualitzarTipusMagatzemSchema } from '@/lib/validators/logistica'
  * @remarks Multitenancy: delega a actualitzarTipusMagatzem, aïllada
  * via queryTenant/search_path.
  */
-export async function PATCH(
-  request: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
-
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin' && ctx.rol !== 'Treballador') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
-  }
-
-  try {
-    const { id } = await context.params
+export const PATCH = withTenantContext<{ id: string }>(
+  { rolsPermesos: ['Admin', 'Treballador'] },
+  async (request, ctx, { id }) => {
     const body = await request.json()
     const parsed = actualitzarTipusMagatzemSchema.safeParse(body)
     if (!parsed.success) {
@@ -51,11 +35,8 @@ export async function PATCH(
     }
 
     return NextResponse.json({ ok: true })
-  } catch (error) {
-    console.error('[PATCH /api/logistica/tipus-magatzem/[id]]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
   }
-}
+)
 
 /**
  * DELETE /api/logistica/tipus-magatzem/[id]
@@ -69,25 +50,9 @@ export async function PATCH(
  * @remarks Multitenancy: delega a eliminarTipusMagatzem, aïllada via
  * queryTenant/search_path.
  */
-export async function DELETE(
-  request: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
-
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin' && ctx.rol !== 'Treballador') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
-  }
-
-  try {
-    const { id } = await context.params
+export const DELETE = withTenantContext<{ id: string }>(
+  { rolsPermesos: ['Admin', 'Treballador'] },
+  async (request, ctx, { id }) => {
     try {
       await eliminarTipusMagatzem(ctx, Number(id))
     } catch (dbError) {
@@ -103,8 +68,5 @@ export async function DELETE(
       throw dbError
     }
     return NextResponse.json({ ok: true })
-  } catch (error) {
-    console.error('[DELETE /api/logistica/tipus-magatzem/[id]]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
   }
-}
+)

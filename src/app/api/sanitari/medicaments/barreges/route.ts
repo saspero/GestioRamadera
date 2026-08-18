@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
-import type { TenantContext, Rol } from '@/lib/db/client'
+import { NextResponse } from 'next/server'
 import { auditLog } from '@/lib/db/client'
+import { withTenantContext } from '@/lib/api/withTenantContext'
 import { crearBarrejaMedicament } from '@/lib/db/queries/sanitari'
 import { crearBarrejaMedicamentSchema } from '@/lib/validators/sanitari'
 
@@ -19,22 +19,12 @@ import { crearBarrejaMedicamentSchema } from '@/lib/validators/sanitari'
  * @remarks Control d'accés: Admin i Veterinari.
  * @remarks Multitenancy: delega a crearBarrejaMedicament, aïllada via
  * queryTenant/search_path.
+ * @remarks Catch propi (no el genèric de withTenantContext): aquest
+ * endpoint distingeix errors de validació de negoci (400, p. ex.
+ * "unitat de contingut" incompatible) d'errors realment inesperats
+ * (500) — comportament preservat tal com era abans de la migració.
  */
-export async function POST(request: NextRequest) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
-  const tenantId = Number(request.headers.get('x-tenant-id'))
-
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin' && ctx.rol !== 'Veterinari') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
-  }
-
+export const POST = withTenantContext({ rolsPermesos: ['Admin', 'Veterinari'] }, async (request, ctx) => {
   try {
     const body = await request.json()
     const parsed = crearBarrejaMedicamentSchema.safeParse(body)
@@ -63,7 +53,7 @@ export async function POST(request: NextRequest) {
     }
 
     await auditLog({
-      tenantId,
+      tenantId: ctx.tenantId,
       userId: ctx.userId,
       accio: 'CREAR_BARREJA_MEDICAMENT',
       taulaAfectada: 'medicaments',
@@ -89,4 +79,4 @@ export async function POST(request: NextRequest) {
       { status: esErrorValidacio ? 400 : 500 }
     )
   }
-}
+})

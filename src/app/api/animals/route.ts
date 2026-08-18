@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
-import type { TenantContext, Rol } from '@/lib/db/client'
+import { NextResponse } from 'next/server'
 import { auditLog } from '@/lib/db/client'
+import { withTenantContext } from '@/lib/api/withTenantContext'
 import {
   getAnimalsActius,
   cercarPerDib,
@@ -42,55 +42,40 @@ const MIDA_PAGINA_MAX = 100
  * el roster complet (Moviment Animals, Omplir Cort, selector d'animal
  * a Costos) — documentat com a `?pagina=` opcional per no trencar-los.
  */
-export async function GET(request: NextRequest) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
+export const GET = withTenantContext({}, async (request, ctx) => {
+  const params = request.nextUrl.searchParams
+  const cerca = params.get('cerca')?.trim() || undefined
+
+  const paginaParam = params.get('pagina')
+  if (paginaParam === null) {
+    const animals = cerca ? await cercarPerDib(ctx, cerca) : await getAnimalsActius(ctx)
+    return NextResponse.json({ animals })
   }
 
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
+  const pagina = Math.max(1, Number(paginaParam) || 1)
+  const midaPagina = Math.min(MIDA_PAGINA_MAX, Math.max(1, Number(params.get('midaPagina')) || 25))
+  const ordreColParam = params.get('ordreCol')
+  const ordreCol = COLUMNES_ORDRE_VALIDES.includes(ordreColParam as AnimalsOrdreCol)
+    ? (ordreColParam as AnimalsOrdreCol)
+    : undefined
+  const ordreDir = params.get('ordreDir') === 'desc' ? 'desc' : 'asc'
+  const numOrUndefined = (v: string | null) => (v ? Number(v) : undefined)
 
-  try {
-    const params = request.nextUrl.searchParams
-    const cerca = params.get('cerca')?.trim() || undefined
+  const { items, total } = await getAnimalsActiusPaginat(ctx, {
+    cerca,
+    ubicacioId: numOrUndefined(params.get('ubicacioId')),
+    zonaId: numOrUndefined(params.get('zonaId')),
+    cortId: numOrUndefined(params.get('cortId')),
+    lotId: numOrUndefined(params.get('lotId')),
+    enSupressio: params.get('enSupressio') === 'true',
+    ordreCol,
+    ordreDir,
+    pagina,
+    midaPagina,
+  })
 
-    const paginaParam = params.get('pagina')
-    if (paginaParam === null) {
-      const animals = cerca ? await cercarPerDib(ctx, cerca) : await getAnimalsActius(ctx)
-      return NextResponse.json({ animals })
-    }
-
-    const pagina = Math.max(1, Number(paginaParam) || 1)
-    const midaPagina = Math.min(MIDA_PAGINA_MAX, Math.max(1, Number(params.get('midaPagina')) || 25))
-    const ordreColParam = params.get('ordreCol')
-    const ordreCol = COLUMNES_ORDRE_VALIDES.includes(ordreColParam as AnimalsOrdreCol)
-      ? (ordreColParam as AnimalsOrdreCol)
-      : undefined
-    const ordreDir = params.get('ordreDir') === 'desc' ? 'desc' : 'asc'
-    const numOrUndefined = (v: string | null) => (v ? Number(v) : undefined)
-
-    const { items, total } = await getAnimalsActiusPaginat(ctx, {
-      cerca,
-      ubicacioId: numOrUndefined(params.get('ubicacioId')),
-      zonaId: numOrUndefined(params.get('zonaId')),
-      cortId: numOrUndefined(params.get('cortId')),
-      lotId: numOrUndefined(params.get('lotId')),
-      enSupressio: params.get('enSupressio') === 'true',
-      ordreCol,
-      ordreDir,
-      pagina,
-      midaPagina,
-    })
-
-    return NextResponse.json({ animals: items, total, pagina, midaPagina })
-  } catch (error) {
-    console.error('[GET /api/animals]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
-  }
-}
+  return NextResponse.json({ animals: items, total, pagina, midaPagina })
+})
 
 /**
  * POST /api/animals
@@ -104,69 +89,46 @@ export async function GET(request: NextRequest) {
  * @remarks Multitenancy: delega a crearAnimalIndividual, aïllada via
  * queryTenant/search_path.
  */
-export async function POST(request: NextRequest) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
-  const tenantId = Number(request.headers.get('x-tenant-id'))
-
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin' && ctx.rol !== 'Veterinari') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
+export const POST = withTenantContext({ rolsPermesos: ['Admin', 'Veterinari'] }, async (request, ctx) => {
+  const body = await request.json()
+  const parsed = crearAnimalSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Dades incorrectes', details: parsed.error.flatten() },
+      { status: 400 }
+    )
   }
 
+  const { dib, racaId, dataNaixement, sexe, lotId, cortId, zonaId } = parsed.data
+
+  let resultat
   try {
-    const body = await request.json()
-    const parsed = crearAnimalSchema.safeParse(body)
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Dades incorrectes', details: parsed.error.flatten() },
-        { status: 400 }
-      )
-    }
-
-    const { dib, racaId, dataNaixement, sexe, lotId, cortId, zonaId } = parsed.data
-
-    let resultat
-    try {
-      resultat = await crearAnimalIndividual(ctx, {
-        dib,
-        racaId,
-        dataNaixement: dataNaixement || undefined,
-        sexe: (sexe || undefined) as 'Mascle' | 'Femella' | undefined,
-        lotId,
-        cortId,
-        zonaId,
-      })
-    } catch (dbError) {
-      const isDuplicat =
-        dbError instanceof Error && dbError.message.includes('duplicate key')
-      if (isDuplicat) {
-        return NextResponse.json(
-          { error: 'Aquest DIB ja existeix a la base de dades' },
-          { status: 409 }
-        )
-      }
-      throw dbError
-    }
-
-    await auditLog({
-      tenantId,
-      userId: ctx.userId,
-      accio: 'ALTA_INDIVIDUAL',
-      taulaAfectada: 'animals',
-      registreId: resultat.id,
-      dadesJson: { dib },
-      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+    resultat = await crearAnimalIndividual(ctx, {
+      dib,
+      racaId,
+      dataNaixement: dataNaixement || undefined,
+      sexe: (sexe || undefined) as 'Mascle' | 'Femella' | undefined,
+      lotId,
+      cortId,
+      zonaId,
     })
-
-    return NextResponse.json(resultat, { status: 201 })
-  } catch (error) {
-    console.error('[POST /api/animals]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
+  } catch (dbError) {
+    const isDuplicat = dbError instanceof Error && dbError.message.includes('duplicate key')
+    if (isDuplicat) {
+      return NextResponse.json({ error: 'Aquest DIB ja existeix a la base de dades' }, { status: 409 })
+    }
+    throw dbError
   }
-}
+
+  await auditLog({
+    tenantId: ctx.tenantId,
+    userId: ctx.userId,
+    accio: 'ALTA_INDIVIDUAL',
+    taulaAfectada: 'animals',
+    registreId: resultat.id,
+    dadesJson: { dib },
+    ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+  })
+
+  return NextResponse.json(resultat, { status: 201 })
+})

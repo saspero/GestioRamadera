@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import type { TenantContext, Rol } from '@/lib/db/client'
+import { withTenantContext } from '@/lib/api/withTenantContext'
 import { trobarDibsExistents } from '@/lib/db/queries/animals'
 
 const comprovarSchema = z.object({
@@ -22,31 +22,13 @@ const comprovarSchema = z.object({
  * @remarks Multitenancy: delega a trobarDibsExistents
  * (src/lib/db/queries/animals.ts), aïllada via queryTenant/search_path.
  */
-export async function POST(request: NextRequest) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
+export const POST = withTenantContext({ rolsPermesos: ['Admin'] }, async (request, ctx) => {
+  const body = await request.json()
+  const parsed = comprovarSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Dades incorrectes' }, { status: 400 })
   }
 
-  if (!ctx.tenantSchema) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
-  if (ctx.rol !== 'Admin') {
-    return NextResponse.json({ error: 'Sense permisos per a aquesta operació' }, { status: 403 })
-  }
-
-  try {
-    const body = await request.json()
-    const parsed = comprovarSchema.safeParse(body)
-    if (!parsed.success) {
-      return NextResponse.json({ error: 'Dades incorrectes' }, { status: 400 })
-    }
-
-    const existents = await trobarDibsExistents(ctx, parsed.data.dibs)
-    return NextResponse.json({ existents })
-  } catch (error) {
-    console.error('[POST /api/animals/comprovar-duplicats]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
-  }
-}
+  const existents = await trobarDibsExistents(ctx, parsed.data.dibs)
+  return NextResponse.json({ existents })
+})

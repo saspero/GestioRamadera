@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
-import type { TenantContext, Rol } from '@/lib/db/client'
+import { NextResponse } from 'next/server'
+import { withTenantContext } from '@/lib/api/withTenantContext'
 import type { DashboardResponse } from '@/types/dashboard'
 import {
   getTotalAnimals,
@@ -36,51 +36,36 @@ import {
  * que aplica SET LOCAL search_path al schema del tenant de la sessió
  * (ctx.tenantSchema). Cap dada d'un altre tenant és accessible.
  */
-export async function GET(request: NextRequest) {
-  const ctx: TenantContext = {
-    userId: Number(request.headers.get('x-user-id')),
-    tenantSchema: request.headers.get('x-tenant-schema') ?? '',
-    rol: request.headers.get('x-user-rol') as Rol,
-  }
+export const GET = withTenantContext({}, async (_request, ctx) => {
+  // Blocs comuns als 3 rols
+  const [totalAnimals, lotsActius] = await Promise.all([
+    getTotalAnimals(ctx),
+    getLotsActius(ctx),
+  ])
 
-  if (!ctx.tenantSchema || !ctx.rol) {
-    return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
-  }
+  const response: DashboardResponse = { totalAnimals, lotsActius }
 
-  try {
-    // Blocs comuns als 3 rols
-    const [totalAnimals, lotsActius] = await Promise.all([
-      getTotalAnimals(ctx),
-      getLotsActius(ctx),
+  // Blocs d'Admin i Treballador: logística d'estoc
+  if (ctx.rol === 'Admin' || ctx.rol === 'Treballador') {
+    const [estocMagatzems, alertesEstoc] = await Promise.all([
+      getEstocMagatzems(ctx),
+      getAlertesEstoc(ctx),
     ])
-
-    const response: DashboardResponse = { totalAnimals, lotsActius }
-
-    // Blocs d'Admin i Treballador: logística d'estoc
-    if (ctx.rol === 'Admin' || ctx.rol === 'Treballador') {
-      const [estocMagatzems, alertesEstoc] = await Promise.all([
-        getEstocMagatzems(ctx),
-        getAlertesEstoc(ctx),
-      ])
-      response.estocMagatzems = estocMagatzems
-      response.alertesEstoc = alertesEstoc
-    }
-
-    // Blocs d'Admin i Veterinari: dades clíniques/sanitàries i baixes
-    if (ctx.rol === 'Admin' || ctx.rol === 'Veterinari') {
-      const [animalsEnSupressio, ultimesBaixes, distribucioSalut] = await Promise.all([
-        getAnimalsEnSupressio(ctx),
-        getUltimesBaixes(ctx, 5),
-        getDistribucioSalut(ctx),
-      ])
-      response.animalsEnSupressio = animalsEnSupressio
-      response.ultimesBaixes = ultimesBaixes
-      response.distribucioSalut = distribucioSalut
-    }
-
-    return NextResponse.json(response)
-  } catch (error) {
-    console.error('[GET /api/dashboard]', error)
-    return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
+    response.estocMagatzems = estocMagatzems
+    response.alertesEstoc = alertesEstoc
   }
-}
+
+  // Blocs d'Admin i Veterinari: dades clíniques/sanitàries i baixes
+  if (ctx.rol === 'Admin' || ctx.rol === 'Veterinari') {
+    const [animalsEnSupressio, ultimesBaixes, distribucioSalut] = await Promise.all([
+      getAnimalsEnSupressio(ctx),
+      getUltimesBaixes(ctx, 5),
+      getDistribucioSalut(ctx),
+    ])
+    response.animalsEnSupressio = animalsEnSupressio
+    response.ultimesBaixes = ultimesBaixes
+    response.distribucioSalut = distribucioSalut
+  }
+
+  return NextResponse.json(response)
+})
