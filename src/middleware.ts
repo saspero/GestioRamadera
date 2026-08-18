@@ -6,6 +6,13 @@ import type { AccessTokenPayload } from '@/lib/auth/jwt'
 const PUBLIC_ROUTES = [
   '/login',
   '/api/auth/login',
+  // PWA (agost 2026): han de ser servibles sense sessió vàlida — el
+  // navegador els demana per determinar instal·labilitat, i el
+  // service worker els precarrega, abans que hi hagi cap login.
+  // Sense això, es redirigien a /login i trencaven el manifest/SW.
+  '/manifest.json',
+  '/sw.js',
+  '/offline',
 ]
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET)

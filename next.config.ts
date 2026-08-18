@@ -43,6 +43,13 @@ const nextConfig: NextConfig = {
         source: '/(.*)',
         headers: securityHeaders,
       },
+      {
+        // PWA (agost 2026): sense això, el navegador pot quedar-se
+        // servint una versió antiga de sw.js des de la seva pròpia
+        // memòria cau HTTP i mai arribar a comprovar-ne una de nova.
+        source: '/sw.js',
+        headers: [{ key: 'Cache-Control', value: 'no-cache' }],
+      },
     ]
   },
 }

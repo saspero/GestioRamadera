@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import { RegistrarServiceWorker } from '@/components/shared/RegistrarServiceWorker'
 
 export const metadata: Metadata = {
   title: {
@@ -9,6 +10,12 @@ export const metadata: Metadata = {
   description: 'Plataforma de gestió integral d\'explotacions bovines',
   // PWA — no indexar (aplicació privada de gestió)
   robots: { index: false, follow: false },
+  // PWA (agost 2026, FIX): abans no hi havia cap enllaç al manifest
+  // ni a la icona — el manifest.json existia a public/ però el
+  // navegador mai el descarregava, així que l'app no era instal·lable
+  // de veritat tot i tenir l'aparença de ser-ho.
+  manifest: '/manifest.json',
+  icons: { icon: '/icon.svg', apple: '/icon.svg' },
 }
 
 export const viewport: Viewport = {
@@ -25,7 +32,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ca">
-      <body>{children}</body>
+      <body>
+        <RegistrarServiceWorker />
+        {children}
+      </body>
     </html>
   )
 }
