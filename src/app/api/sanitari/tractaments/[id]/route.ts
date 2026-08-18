@@ -1,18 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { TenantContext, Rol } from '@/lib/db/client'
-import { actualitzarEntradaMedicament, eliminarEntradaMedicament } from '@/lib/db/queries/sanitari'
-import { actualitzarEntradaMedicamentSchema } from '@/lib/validators/sanitari'
+import { auditLog } from '@/lib/db/client'
+import { actualitzarTractament, eliminarTractament } from '@/lib/db/queries/sanitari'
+import { actualitzarTractamentSchema, eliminarTractamentSchema } from '@/lib/validators/sanitari'
 
 /**
- * PATCH /api/sanitari/medicaments/[id]
+ * PATCH /api/sanitari/tractaments/[id]
  *
- * Actualitza una entrada d'estoc existent.
+ * Edita un tractament ja aplicat (dosi, data de fi prevista, notes).
  *
- * @remarks `medicamentCatalegId` no és editable — no forma part
- * d'aquest schema.
  * @remarks Control d'accés: Admin i Veterinari.
- * @remarks Multitenancy: delega a actualitzarEntradaMedicament,
- * aïllada via queryTenant/search_path.
+ * @remarks Multitenancy: delega a actualitzarTractament, aïllada via
+ * queryTenant/search_path.
  */
 export async function PATCH(
   request: NextRequest,
@@ -34,7 +33,7 @@ export async function PATCH(
   try {
     const { id } = await context.params
     const body = await request.json()
-    const parsed = actualitzarEntradaMedicamentSchema.safeParse(body)
+    const parsed = actualitzarTractamentSchema.safeParse(body)
     if (!parsed.success) {
       return NextResponse.json(
         { error: 'Dades incorrectes', details: parsed.error.flatten() },
@@ -42,25 +41,31 @@ export async function PATCH(
       )
     }
 
-    await actualitzarEntradaMedicament(ctx, Number(id), parsed.data)
+    await actualitzarTractament(ctx, Number(id), {
+      ...parsed.data,
+      dataFiPrevista: parsed.data.dataFiPrevista || undefined,
+      notes: parsed.data.notes || undefined,
+    })
     return NextResponse.json({ ok: true })
   } catch (error) {
-    console.error('[PATCH /api/sanitari/medicaments/[id]]', error)
+    console.error('[PATCH /api/sanitari/tractaments/[id]]', error)
     return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
   }
 }
 
 /**
- * DELETE /api/sanitari/medicaments/[id]
+ * DELETE /api/sanitari/tractaments/[id]
  *
- * Elimina una entrada d'estoc.
+ * Elimina un tractament (DELETE real — decisió confirmada amb
+ * l'usuari), després de registrar-ne una còpia al log
+ * d'eliminacions amb el motiu.
  *
- * @remarks Si hi ha tractaments que referencien aquesta entrada, la
- * BD rebutja l'eliminació per FK — es tradueix a un 409 amb
- * missatge clar.
+ * @remarks IMPORTANT: si l'animal encara estava en període de
+ * supressió per aquest tractament, el bloqueig comercial s'aixeca a
+ * l'instant en eliminar-lo — documentat i confirmat explícitament.
  * @remarks Control d'accés: Admin i Veterinari.
- * @remarks Multitenancy: delega a eliminarEntradaMedicament, aïllada
- * via queryTenant/search_path.
+ * @remarks Multitenancy: delega a eliminarTractament, aïllada via
+ * queryTenant/search_path.
  */
 export async function DELETE(
   request: NextRequest,
@@ -71,6 +76,7 @@ export async function DELETE(
     tenantSchema: request.headers.get('x-tenant-schema') ?? '',
     rol: request.headers.get('x-user-rol') as Rol,
   }
+  const tenantId = Number(request.headers.get('x-tenant-id'))
 
   if (!ctx.tenantSchema) {
     return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
@@ -81,23 +87,37 @@ export async function DELETE(
 
   try {
     const { id } = await context.params
-    try {
-      await eliminarEntradaMedicament(ctx, Number(id))
-    } catch (dbError) {
-      const esViolacioFk =
-        dbError instanceof Error &&
-        (dbError.message.includes('foreign key') || dbError.message.includes('violates'))
-      if (esViolacioFk) {
-        return NextResponse.json(
-          { error: 'No es pot eliminar: hi ha tractaments que fan servir aquesta entrada d\'estoc' },
-          { status: 409 }
-        )
-      }
-      throw dbError
+    const body = await request.json()
+    const parsed = eliminarTractamentSchema.safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Dades incorrectes', details: parsed.error.flatten() },
+        { status: 400 }
+      )
     }
+
+    const eliminat = await eliminarTractament(ctx, Number(id), {
+      motiu: parsed.data.motiu,
+      motiuAltres: parsed.data.motiuAltres || undefined,
+    })
+
+    if (!eliminat) {
+      return NextResponse.json({ error: 'Tractament no trobat' }, { status: 404 })
+    }
+
+    await auditLog({
+      tenantId,
+      userId: ctx.userId,
+      accio: 'ELIMINAR_TRACTAMENT',
+      taulaAfectada: 'tractaments',
+      registreId: Number(id),
+      dadesJson: { motiu: parsed.data.motiu, motiuAltres: parsed.data.motiuAltres },
+      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+    })
+
     return NextResponse.json({ ok: true })
   } catch (error) {
-    console.error('[DELETE /api/sanitari/medicaments/[id]]', error)
+    console.error('[DELETE /api/sanitari/tractaments/[id]]', error)
     return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
   }
 }
