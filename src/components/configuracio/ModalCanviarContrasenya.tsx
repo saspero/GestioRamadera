@@ -81,12 +81,12 @@ export function ModalCanviarContrasenya({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            minLength={8}
+            minLength={10}
             autoFocus
             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
             disabled={mutacio.isPending}
           />
-          <p className="text-xs text-gray-400 mt-1">Mínim 8 caràcters.</p>
+          <p className="text-xs text-gray-400 mt-1">Mínim 10 caràcters.</p>
         </div>
 
         {mutacio.isError && (

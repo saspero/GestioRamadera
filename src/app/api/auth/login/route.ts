@@ -3,6 +3,7 @@ import { queryPublic } from '@/lib/db/client'
 import { verifyPassword } from '@/lib/auth/password'
 import { signAccessToken, signRefreshToken } from '@/lib/auth/jwt'
 import { setSessionCookies } from '@/lib/auth/session'
+import { desarRefreshToken } from '@/lib/auth/refreshTokens'
 import { loginSchema } from '@/lib/validators/auth'
 import {
   comprovarRateLimit,
@@ -83,7 +84,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 5. Login correcte — generar tokens JWT
-    const [accessToken, refreshToken] = await Promise.all([
+    const [accessToken, refreshTokenResult] = await Promise.all([
       signAccessToken({
         sub:          String(user.id),
         tenantId:     user.tenantId,
@@ -92,6 +93,11 @@ export async function POST(request: NextRequest) {
       }),
       signRefreshToken(user.id),
     ])
+    const { token: refreshToken, jti, expiresAt } = refreshTokenResult
+
+    // Desar el jti a public.refresh_tokens perquè sigui revocable
+    // (logout, rotació) — un JWT per si sol no es pot invalidar.
+    await desarRefreshToken(user.id, jti, expiresAt)
 
     // 6. Actualitzar darrer_acces i registrar èxit a ambdues taules
     await queryPublic(

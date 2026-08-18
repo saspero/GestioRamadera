@@ -3,7 +3,7 @@ import { z } from 'zod'
 export const crearUsuariSchema = z.object({
   nom: z.string().trim().min(1, 'El nom és obligatori').max(255),
   email: z.string().trim().email('Format d\'email no vàlid').max(255),
-  password: z.string().min(8, 'La contrasenya ha de tenir almenys 8 caràcters').max(100),
+  password: z.string().min(10, 'La contrasenya ha de tenir almenys 10 caràcters').max(100),
   rol: z.enum(['Admin', 'Veterinari', 'Treballador']),
 })
 
@@ -16,7 +16,7 @@ export const actualitzarUsuariSchema = z.object({
 })
 
 export const canviarContrasenyaSchema = z.object({
-  password: z.string().min(8, 'La contrasenya ha de tenir almenys 8 caràcters').max(100),
+  password: z.string().min(10, 'La contrasenya ha de tenir almenys 10 caràcters').max(100),
 })
 
 export const crearRacaSchema = z.object({

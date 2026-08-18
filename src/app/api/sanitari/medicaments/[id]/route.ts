@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { TenantContext, Rol } from '@/lib/db/client'
+import { auditLog } from '@/lib/db/client'
 import { actualitzarEntradaMedicament } from '@/lib/db/queries/sanitari'
 import { actualitzarEntradaMedicamentSchema } from '@/lib/validators/sanitari'
 
@@ -23,6 +24,7 @@ export async function PATCH(
     tenantSchema: request.headers.get('x-tenant-schema') ?? '',
     rol: request.headers.get('x-user-rol') as Rol,
   }
+  const tenantId = Number(request.headers.get('x-tenant-id'))
 
   if (!ctx.tenantSchema) {
     return NextResponse.json({ error: 'No autoritzat' }, { status: 401 })
@@ -43,6 +45,17 @@ export async function PATCH(
     }
 
     await actualitzarEntradaMedicament(ctx, Number(id), parsed.data)
+
+    await auditLog({
+      tenantId,
+      userId: ctx.userId,
+      accio: 'ACTUALITZAR_ENTRADA_MEDICAMENT',
+      taulaAfectada: 'medicaments',
+      registreId: Number(id),
+      dadesJson: parsed.data,
+      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+    })
+
     return NextResponse.json({ ok: true })
   } catch (error) {
     console.error('[PATCH /api/sanitari/medicaments/[id]]', error)
