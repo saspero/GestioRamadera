@@ -256,3 +256,39 @@ El rate limiting del login utilitza una taula separada, **`public.login_attempts
 | **Conté dades personals de llarga durada?** | No (es purga) | Sí, amb política de retenció definida |
 
 Un mateix esdeveniment de login fallit genera **una fila a cada taula**: una a `login_attempts` (per decidir si bloquejar el següent intent) i una a `audit_log` amb `accio = 'LOGIN_FAILED'` (per a l'auditoria permanent). Són responsabilitats independents i no s'han de fusionar.
+
+### 6.3. `public.login_log` — Registre Permanent d'Intents de Login (Geolocalitzat)
+
+A més de `login_attempts` i `audit_log`, cada intent de login (èxit o
+fracàs) genera també una fila a **`public.login_log`**
+([`database/28_migracio_login_log.sql`](../database/28_migracio_login_log.sql)):
+un registre **permanent (sense purga)**, específic de login, pensat per
+a investigació de seguretat — amb detall que `audit_log` no guarda per
+disseny (és genèric per a totes les accions):
+
+| Columna | Contingut |
+|---------|-----------|
+| `email` | Email introduït a l'intent |
+| `ip` | IP real del client (mateixa extracció que `login_attempts`, vegeu `extreureIp()`) |
+| `user_agent` | Capçalera `User-Agent` del navegador |
+| `pais` / `regio` / `ciutat` / `latitud` / `longitud` | Geolocalització de la IP (servei extern, `ipinfo.io`) — `NULL` si el servei falla o la IP no és geolocalitzable |
+| `exit` | Èxit o fracàs de l'intent |
+| `attempted_el` | Data/hora |
+
+**Geolocalització:** es crida `ipinfo.io` en **servidor** (mai des del
+middleware Edge ni del client) dins `src/lib/auth/loginLog.ts`, envoltat
+amb `after()` de `next/server` perquè la crida externa no bloquegi la
+resposta de login — si falla o triga, es desen camps `NULL`, mai
+trenca el login. Admet un token opcional (`IPINFO_TOKEN`) per ampliar
+la quota gratuïta.
+
+**Nombre d'intents:** es calcula per **consulta d'agregació** (`COUNT`
+sobre `attempted_el` en una finestra de temps, agrupat per `ip` o
+`email`) en lloc de guardar-se com a columna mutable — més auditable i
+sense condicions de carrera.
+
+`login_log` és additiva, no substitueix cap responsabilitat existent:
+`login_attempts` segueix sent l'únic mecanisme de rate limiting
+(purga 48h) i `audit_log` segueix sent l'auditoria legal transversal
+(retenció 5 anys). No tocar cap de les dues en implementar canvis sobre
+`login_log`.

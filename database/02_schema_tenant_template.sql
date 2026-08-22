@@ -433,6 +433,101 @@ COMMENT ON COLUMN presets_llet_pols.preu_repercutit_dia IS
 
 
 -- ================================================================
+-- BLOC 3B — ÍNDEXS ADDICIONALS DE RENDIMENT (auditoria BD, agost 2026)
+-- ================================================================
+-- Mateixos 21 índexs de database/27_millores_indexs_rendiment.sql
+-- (aplicats manualment a tenant_00001 via CREATE INDEX CONCURRENTLY),
+-- afegits aquí perquè qualsevol tenant nou neixi ja amb ells. Com que
+-- aquest schema es crea buit i d'un sol cop (sense contenció
+-- d'escriptures concurrents), no cal CONCURRENTLY aquí — a diferència
+-- del fitxer 27, que sí que l'usa perquè s'aplica sobre un tenant en
+-- producció.
+--
+-- NOTA: alguns d'aquests índexs cobreixen columnes/taules
+-- (medicaments.medicament_cataleg_id, sitges.tipus_pinso_id,
+-- sitges.zona_vinculada_id, magatzems_farratge.tipus_magatzem_id/
+-- ubicacio_id/zona_vinculada_id, entrades_estoc,
+-- tractaments_eliminats_log) introduïdes per migracions incrementals
+-- posteriors (06+) que encara no s'han retro-integrat en aquesta
+-- plantilla. Si es crea un tenant nou només amb aquest fitxer, cal
+-- aplicar també aquelles migracions (o actualitzar la plantilla)
+-- abans que aquests índexs puguin executar-se sense error.
+-- ----------------------------------------------------------------
+
+-- PRIORITAT ALTA
+CREATE INDEX idx_distribucio_cort_activa
+    ON distribucio_animals(cort_id)
+    WHERE data_sortida IS NULL;
+
+CREATE INDEX idx_consums_pinso_sitge_data
+    ON consums_pinso_nau(sitge_id, data);
+
+CREATE INDEX idx_moviments_farratge_zona_desti
+    ON moviments_farratge(zona_desti_id);
+
+-- PRIORITAT MITJANA
+CREATE INDEX idx_corts_zona
+    ON corts(zona_id);
+
+CREATE INDEX idx_tractaments_medicament
+    ON tractaments(medicament_id);
+
+CREATE INDEX idx_medicaments_cataleg
+    ON medicaments(medicament_cataleg_id);
+
+CREATE INDEX idx_sitges_tipus_pinso
+    ON sitges(tipus_pinso_id);
+
+CREATE INDEX idx_magatzems_tipus_magatzem
+    ON magatzems_farratge(tipus_magatzem_id);
+
+CREATE INDEX idx_consums_pinso_zona
+    ON consums_pinso_nau(zona_id);
+
+-- PRIORITAT BAIXA
+CREATE INDEX idx_baixes_registrat_per
+    ON baixes(registrat_per);
+
+CREATE INDEX idx_consums_pinso_registrat_per
+    ON consums_pinso_nau(registrat_per);
+
+CREATE INDEX idx_entrades_estoc_registrat_per
+    ON entrades_estoc(registrat_per);
+
+CREATE INDEX idx_historial_salut_canviat_per
+    ON historial_estat_salut(canviat_per);
+
+CREATE INDEX idx_magatzems_ubicacio
+    ON magatzems_farratge(ubicacio_id);
+
+CREATE INDEX idx_magatzems_zona_vinculada
+    ON magatzems_farratge(zona_vinculada_id)
+    WHERE zona_vinculada_id IS NOT NULL;
+
+CREATE INDEX idx_moviments_farratge_registrat_per
+    ON moviments_farratge(registrat_per);
+
+CREATE INDEX idx_registre_llet_registrat_per
+    ON registre_llet(registrat_per);
+
+CREATE INDEX idx_registre_pes_registrat_per
+    ON registre_pes(registrat_per);
+
+CREATE INDEX idx_sitges_ubicacio
+    ON sitges(ubicacio_id);
+
+CREATE INDEX idx_sitges_zona_vinculada
+    ON sitges(zona_vinculada_id)
+    WHERE zona_vinculada_id IS NOT NULL;
+
+CREATE INDEX idx_tractaments_aplicat_per
+    ON tractaments(aplicat_per);
+
+CREATE INDEX idx_tractaments_eliminats_eliminat_per
+    ON tractaments_eliminats_log(eliminat_per);
+
+
+-- ================================================================
 -- BLOC 4 — TRIGGERS
 -- ================================================================
 

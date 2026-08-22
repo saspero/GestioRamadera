@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { queryPublic } from '@/lib/db/client'
 import { verifyPassword } from '@/lib/auth/password'
 import { signAccessToken, signRefreshToken } from '@/lib/auth/jwt'
@@ -10,6 +10,7 @@ import {
   registrarIntent,
   extreureIp,
 } from '@/lib/auth/rateLimit'
+import { registrarLoginLog } from '@/lib/auth/loginLog'
 import type { User } from '@/types/db'
 
 // Missatge genèric per evitar enumeració d'usuaris
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { email, password } = parsed.data
+    const userAgent = request.headers.get('user-agent')
 
     // 2. Comprovar rate limiting ABANS de tocar la BD d'usuaris
     //    (per IP o per email, el que salti primer)
@@ -45,6 +47,9 @@ export async function POST(request: NextRequest) {
          VALUES ('LOGIN_BLOCKED', $1, $2)`,
         [ipOrigen, JSON.stringify({ email, motiu: rateLimit.motiu })]
       )
+      // Registre permanent (public.login_log): geolocalització en
+      // segon pla via after(), no bloqueja la resposta 429.
+      after(() => registrarLoginLog({ email, ip: ipOrigen, userAgent, exit: false }))
       return NextResponse.json({ error: ERROR_BLOQUEJAT }, { status: 429 })
     }
 
@@ -80,6 +85,7 @@ export async function POST(request: NextRequest) {
          VALUES ('LOGIN_FAILED', $1, $2)`,
         [ipOrigen, JSON.stringify({ email })]
       )
+      after(() => registrarLoginLog({ email, ip: ipOrigen, userAgent, exit: false }))
       return NextResponse.json({ error: ERROR_CREDENCIALS }, { status: 401 })
     }
 
@@ -110,6 +116,7 @@ export async function POST(request: NextRequest) {
        VALUES ($1, $2, 'LOGIN', $3)`,
       [user.tenantId, user.id, ipOrigen]
     )
+    after(() => registrarLoginLog({ email, ip: ipOrigen, userAgent, exit: true }))
 
     // 7. Desar tokens a cookies HttpOnly i retornar resposta mínima
     await setSessionCookies(accessToken, refreshToken)
