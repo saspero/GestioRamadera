@@ -32,10 +32,10 @@ const ESTAT_ETIQUETA: Record<string, string> = {
 }
 
 /**
- * Modal del flux complet d'alta massiva d'animals per fitxer CSV.
+ * Modal del flux complet d'alta massiva d'animals per fitxer Excel o CSV.
  *
  * Flux (docs/08_modul_llistat_actius.md, secció 4.3):
- *   1. Pujar fitxer CSV
+ *   1. Pujar fitxer .xlsx o .csv (mateixa validació per tots dos)
  *   2. Previsualització amb validació i detecció de duplicats
  *   3. Assignació base (raça, lot, cort) + confirmació
  *
@@ -218,7 +218,7 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
         <div className="text-center py-10">
           <Upload size={40} className="mx-auto text-gray-400 mb-3" />
           <p className="text-gray-600 mb-2">
-            Puja un fitxer CSV amb les columnes: dib, data_naixement, sexe, lot_nom
+            Puja un fitxer Excel (.xlsx) o CSV amb les columnes: dib, data_naixement, sexe, lot_nom
           </p>
 
           <div className="max-w-sm mx-auto text-left bg-gray-50 rounded-lg px-4 py-3 mb-4 text-sm">
@@ -244,13 +244,13 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
                        hover:text-primary-700 font-medium"
           >
             <Download size={16} aria-hidden="true" />
-            Descarregar plantilla CSV
+            Descarregar plantilla Excel
           </button>
 
           <input
             ref={inputFileRef}
             type="file"
-            accept=".csv"
+            accept=".csv,.xlsx,.xls"
             onChange={handleFitxerSeleccionat}
             className="hidden"
           />
@@ -259,7 +259,7 @@ export function ModalAltaMassiva({ onTancar, onImportacioCompletada }: ModalAlta
             className="px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white
                        font-medium rounded-lg min-h-[44px]"
           >
-            Seleccionar fitxer CSV
+            Seleccionar fitxer
           </button>
           {(estat === 'parsejant' || estat === 'comprovant') && (
             <p className="text-sm text-gray-500 mt-3">Processant...</p>

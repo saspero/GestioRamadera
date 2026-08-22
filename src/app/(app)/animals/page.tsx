@@ -1,11 +1,19 @@
 'use client'
 
 import { useState, Suspense } from 'react'
+import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
 import { Plus, UserPlus } from 'lucide-react'
 import { TaulaAnimals } from '@/components/animals/TaulaAnimals'
-import { ModalAltaMassiva } from '@/components/animals/ModalAltaMassiva'
 import { ModalAltaIndividual } from '@/components/animals/ModalAltaIndividual'
+
+// Càrrega diferida: ModalAltaMassiva inclou la llibreria xlsx (~140 kB)
+// per llegir/generar Excel, que només cal quan l'usuari obre aquest
+// modal — no té sentit fer-la pagar a tothom que només mira el llistat.
+const ModalAltaMassiva = dynamic(
+  () => import('@/components/animals/ModalAltaMassiva').then((m) => m.ModalAltaMassiva),
+  { ssr: false }
+)
 import { useSessio } from '@/lib/session/SessioContext'
 
 /**

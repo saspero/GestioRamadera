@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react'
 import Papa from 'papaparse'
+import * as XLSX from 'xlsx'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { filaAltaMassivaSchema, type FilaAltaMassiva } from '@/lib/validators/animals'
 import { queryKeys } from '@/lib/query/queryKeys'
@@ -34,6 +35,59 @@ function normalitzarDataNaixement(valor: string): string {
   if (!match) return v
   const [, dia, mes, any] = match
   return `${any}-${mes.padStart(2, '0')}-${dia.padStart(2, '0')}`
+}
+
+type FitxerLlegit = { capçalera: string[]; files: Record<string, string>[] }
+
+/** Llegeix un CSV amb capçalera normalitzada (trim + minúscules). */
+function llegirCsv(file: File): Promise<FitxerLlegit> {
+  return new Promise((resolve, reject) => {
+    Papa.parse<Record<string, string>>(file, {
+      header: true,
+      skipEmptyLines: 'greedy',
+      transformHeader: (h) => h.trim().toLowerCase(),
+      complete: (results) => resolve({ capçalera: results.meta.fields ?? [], files: results.data }),
+      error: () => reject(new Error('No s\'ha pogut llegir el fitxer CSV')),
+    })
+  })
+}
+
+/**
+ * Llegeix la primera fulla d'un fitxer Excel (.xlsx/.xls) i el
+ * converteix al mateix format que llegirCsv (capçalera normalitzada +
+ * files com a Record<string,string>).
+ *
+ * @remarks raw:false perquè les cel·les que Excel hagi pogut convertir
+ * automàticament a un valor de data en escriure-hi "2026-01-15" o
+ * "15/01/2026" arribin com a text ja formatat, no com a número de
+ * sèrie — normalitzarDataNaixement ja sap interpretar tots dos
+ * formats de text (AAAA-MM-DD i DD/MM/AAAA).
+ */
+async function llegirExcel(file: File): Promise<FitxerLlegit> {
+  const buffer = await file.arrayBuffer()
+  const workbook = XLSX.read(buffer, { type: 'array' })
+  const fulla = workbook.Sheets[workbook.SheetNames[0]]
+  const files = XLSX.utils.sheet_to_json<(string | number)[]>(fulla, {
+    header: 1,
+    raw: false,
+    defval: '',
+  })
+
+  if (files.length === 0) return { capçalera: [], files: [] }
+
+  const capçalera = files[0].map((h) => String(h).trim().toLowerCase())
+  const dades = files
+    .slice(1)
+    .filter((fila) => fila.some((cel) => String(cel).trim() !== ''))
+    .map((fila) => {
+      const registre: Record<string, string> = {}
+      capçalera.forEach((clau, idx) => {
+        registre[clau] = String(fila[idx] ?? '').trim()
+      })
+      return registre
+    })
+
+  return { capçalera, files: dades }
 }
 
 type Assignacio = {
@@ -109,91 +163,91 @@ export function useAltaMassiva() {
     setErrorGeneral(null)
     mutacio.reset()
 
-    Papa.parse<Record<string, string>>(file, {
-      header: true,
-      skipEmptyLines: 'greedy',
-      transformHeader: (h) => h.trim().toLowerCase(),
-      complete: async (results) => {
-        const capçaleraRebuda = results.meta.fields ?? []
-        const capçaleraValida = CAPÇALERA_ESPERADA.every((c) => capçaleraRebuda.includes(c))
+    let capçaleraRebuda: string[]
+    let dadesRebudes: Record<string, string>[]
+    try {
+      const esExcel = /\.xlsx?$/i.test(file.name)
+      const resultat = esExcel ? await llegirExcel(file) : await llegirCsv(file)
+      capçaleraRebuda = resultat.capçalera
+      dadesRebudes = resultat.files
+    } catch (err) {
+      setErrorGeneral(err instanceof Error ? err.message : 'No s\'ha pogut llegir el fitxer')
+      setEstatParsing('error')
+      return
+    }
 
-        if (!capçaleraValida) {
-          setErrorGeneral(
-            `Capçalera incorrecta. S'esperava com a mínim: ${CAPÇALERA_ESPERADA.join(', ')}`
-          )
-          setEstatParsing('error')
-          return
+    const capçaleraValida = CAPÇALERA_ESPERADA.every((c) => capçaleraRebuda.includes(c))
+    if (!capçaleraValida) {
+      setErrorGeneral(
+        `Capçalera incorrecta. S'esperava com a mínim: ${CAPÇALERA_ESPERADA.join(', ')}`
+      )
+      setEstatParsing('error')
+      return
+    }
+
+    const dibsVistos = new Set<string>()
+    const filesValidades: FilaPrevisualitzacio[] = dadesRebudes.map((filaOriginal, idx) => {
+      const dades: Record<string, string> = {
+        ...filaOriginal,
+        data_naixement: normalitzarDataNaixement(filaOriginal.data_naixement ?? ''),
+      }
+      const parsed = filaAltaMassivaSchema.safeParse(dades)
+      const dib = dades.dib?.trim()
+
+      if (!parsed.success) {
+        return {
+          fila: idx + 1,
+          dades,
+          estat: 'error',
+          errors: parsed.error.issues.map((i) => i.message),
+          omesa: false,
         }
+      }
 
-        const dibsVistos = new Set<string>()
-        const filesValidades: FilaPrevisualitzacio[] = results.data.map((filaOriginal: Record<string, string>, idx: number) => {
-          const dades: Record<string, string> = {
-            ...filaOriginal,
-            data_naixement: normalitzarDataNaixement(filaOriginal.data_naixement ?? ''),
-          }
-          const parsed = filaAltaMassivaSchema.safeParse(dades)
-          const dib = dades.dib?.trim()
-
-          if (!parsed.success) {
-            return {
-              fila: idx + 1,
-              dades,
-              estat: 'error',
-              errors: parsed.error.issues.map((i) => i.message),
-              omesa: false,
-            }
-          }
-
-          if (dib && dibsVistos.has(dib)) {
-            return {
-              fila: idx + 1,
-              dades,
-              estat: 'duplicat_intern',
-              errors: ['DIB repetit dins del mateix fitxer'],
-              omesa: false,
-            }
-          }
-          if (dib) dibsVistos.add(dib)
-
-          return { fila: idx + 1, dades, estat: 'valida', errors: [], omesa: false }
-        })
-
-        setEstatParsing('comprovant')
-        const dibsPerComprovar = filesValidades
-          .filter((f) => f.estat === 'valida')
-          .map((f) => f.dades.dib.trim())
-
-        try {
-          if (dibsPerComprovar.length > 0) {
-            const res = await fetch('/api/animals/comprovar-duplicats', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ dibs: dibsPerComprovar }),
-            })
-            if (!res.ok) throw new Error('Error en comprovar duplicats')
-            const { existents }: { existents: string[] } = await res.json()
-            const existentsSet = new Set(existents)
-
-            filesValidades.forEach((f) => {
-              if (f.estat === 'valida' && existentsSet.has(f.dades.dib.trim())) {
-                f.estat = 'duplicat_bd'
-                f.errors = ['Aquest DIB ja existeix a la base de dades']
-              }
-            })
-          }
-
-          setFiles(filesValidades)
-          setEstatParsing('llest')
-        } catch {
-          setErrorGeneral('No s\'ha pogut comprovar els duplicats amb el servidor')
-          setEstatParsing('error')
+      if (dib && dibsVistos.has(dib)) {
+        return {
+          fila: idx + 1,
+          dades,
+          estat: 'duplicat_intern',
+          errors: ['DIB repetit dins del mateix fitxer'],
+          omesa: false,
         }
-      },
-      error: () => {
-        setErrorGeneral('No s\'ha pogut llegir el fitxer CSV')
-        setEstatParsing('error')
-      },
+      }
+      if (dib) dibsVistos.add(dib)
+
+      return { fila: idx + 1, dades, estat: 'valida', errors: [], omesa: false }
     })
+
+    setEstatParsing('comprovant')
+    const dibsPerComprovar = filesValidades
+      .filter((f) => f.estat === 'valida')
+      .map((f) => f.dades.dib.trim())
+
+    try {
+      if (dibsPerComprovar.length > 0) {
+        const res = await fetch('/api/animals/comprovar-duplicats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dibs: dibsPerComprovar }),
+        })
+        if (!res.ok) throw new Error('Error en comprovar duplicats')
+        const { existents }: { existents: string[] } = await res.json()
+        const existentsSet = new Set(existents)
+
+        filesValidades.forEach((f) => {
+          if (f.estat === 'valida' && existentsSet.has(f.dades.dib.trim())) {
+            f.estat = 'duplicat_bd'
+            f.errors = ['Aquest DIB ja existeix a la base de dades']
+          }
+        })
+      }
+
+      setFiles(filesValidades)
+      setEstatParsing('llest')
+    } catch {
+      setErrorGeneral('No s\'ha pogut comprovar els duplicats amb el servidor')
+      setEstatParsing('error')
+    }
   }, [mutacio])
 
   const alternarOmesa = useCallback((fila: number) => {
@@ -228,28 +282,36 @@ export function useAltaMassiva() {
   }, [mutacio])
 
   /**
-   * Genera i descarrega una plantilla CSV buida (només capçalera +
-   * una fila d'exemple a esborrar), perquè l'usuari sàpiga exactament
-   * quines columnes calen abans de preparar el seu fitxer real.
+   * Genera i descarrega una plantilla Excel (.xlsx) amb la capçalera
+   * ja preparada i una fila d'exemple a esborrar, perquè l'usuari
+   * sàpiga exactament quines columnes calen abans d'omplir el seu
+   * fitxer real. Es pot tornar a pujar tal qual (o convertida a CSV)
+   * — processarFitxer accepta tots dos formats.
    *
-   * @remarks Nou (juliol 2026). La descripció de quins camps són
-   * obligatoris/opcionals es dona com a text a la interfície (sota
-   * el botó de descàrrega), no dins del CSV — un CSV no admet
-   * comentaris de manera fiable i una fila "de text explicatiu" es
-   * podria arribar a importar per error si l'usuari s'oblida
-   * d'esborrar-la.
+   * @remarks Nou (agost 2026, substitueix la plantilla CSV de juliol
+   * 2026). La descripció de quins camps són obligatoris/opcionals es
+   * dona com a text a la interfície (sota el botó de descàrrega), no
+   * dins del fitxer — una fila "de text explicatiu" es podria arribar
+   * a importar per error si l'usuari s'oblida d'esborrar-la.
    */
   const descarregarPlantilla = useCallback(() => {
-    const contingut = [
-      CAPÇALERA_ESPERADA.concat('lot_nom').join(','),
-      '123456789,2026-01-15,Mascle,Exemple - esborra aquesta fila',
-    ].join('\n')
+    const capçalera = CAPÇALERA_ESPERADA.concat('lot_nom')
+    const filaExemple = ['123456789', '2026-01-15', 'Mascle', 'Exemple - esborra aquesta fila']
 
-    const blob = new Blob([contingut], { type: 'text/csv;charset=utf-8;' })
+    const fulla = XLSX.utils.aoa_to_sheet([capçalera, filaExemple])
+    fulla['!cols'] = [{ wch: 14 }, { wch: 14 }, { wch: 10 }, { wch: 30 }]
+
+    const llibre = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(llibre, fulla, 'Animals')
+
+    const buffer = XLSX.write(llibre, { bookType: 'xlsx', type: 'array' })
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
     const url = URL.createObjectURL(blob)
     const enllac = document.createElement('a')
     enllac.href = url
-    enllac.download = 'plantilla_alta_massiva_animals.csv'
+    enllac.download = 'plantilla_alta_massiva_animals.xlsx'
     enllac.click()
     URL.revokeObjectURL(url)
   }, [])

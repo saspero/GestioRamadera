@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, UserPlus } from 'lucide-react'
 import { queryKeys } from '@/lib/query/queryKeys'
@@ -9,8 +10,13 @@ import { SelectorNau } from '@/components/moviment-animals/SelectorNau'
 import { SelectorCort } from '@/components/moviment-animals/SelectorCort'
 import { OmplirCort } from '@/components/moviment-animals/OmplirCort'
 import { SortidesTab } from '@/components/moviment-animals/SortidesTab'
-import { ModalAltaMassiva } from '@/components/animals/ModalAltaMassiva'
 import { ModalAltaIndividual } from '@/components/animals/ModalAltaIndividual'
+
+// Càrrega diferida: vegeu el mateix comentari a app/(app)/animals/page.tsx
+const ModalAltaMassiva = dynamic(
+  () => import('@/components/animals/ModalAltaMassiva').then((m) => m.ModalAltaMassiva),
+  { ssr: false }
+)
 import type { UbicacioAmbJerarquia, ZonaAmbComptador } from '@/types/infraestructura'
 import type { DestiMoviment } from '@/types/moviment'
 
