@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 export const crearUsuariSchema = z.object({
   nom: z.string().trim().min(1, 'El nom és obligatori').max(255),
-  email: z.string().trim().email('Format d\'email no vàlid').max(255),
+  email: z.string().trim().toLowerCase().email('Format d\'email no vàlid').max(255),
   password: z.string().min(10, 'La contrasenya ha de tenir almenys 10 caràcters').max(100),
   rol: z.enum(['Admin', 'Veterinari', 'Treballador']),
 })

@@ -564,7 +564,9 @@ CREATE TRIGGER trg_configuracio_updated_at
 
 CREATE OR REPLACE FUNCTION fn_valida_zona_cort()
 RETURNS TRIGGER
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = tenant_00001, public
+AS $$
 DECLARE
     v_tipus tipus_zona_enum;
 BEGIN
@@ -593,7 +595,9 @@ CREATE TRIGGER trg_corts_valida_zona
 
 CREATE OR REPLACE FUNCTION fn_valida_zona_magatzem()
 RETURNS TRIGGER
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = tenant_00001, public
+AS $$
 DECLARE
     v_tipus tipus_zona_enum;
 BEGIN
@@ -650,7 +654,9 @@ COMMENT ON FUNCTION fn_calcula_data_alliberament() IS
 
 CREATE OR REPLACE FUNCTION fn_registra_canvi_estat_salut()
 RETURNS TRIGGER
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = tenant_00001, public
+AS $$
 BEGIN
     -- Només registra si l'estat de salut ha canviat realment
     IF NEW.estat_salut IS DISTINCT FROM OLD.estat_salut THEN

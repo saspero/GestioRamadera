@@ -54,7 +54,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SET search_path = tenant_00001, public;
 
 DROP TRIGGER IF EXISTS trg_sitges_zona_vinculada ON sitges;
 CREATE TRIGGER trg_sitges_zona_vinculada

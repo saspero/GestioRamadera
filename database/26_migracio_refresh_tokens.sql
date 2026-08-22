@@ -53,7 +53,9 @@ ALTER TABLE public.refresh_tokens ENABLE ROW LEVEL SECURITY;
 
 CREATE OR REPLACE FUNCTION public.fn_purgar_refresh_tokens()
 RETURNS INTEGER
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
 DECLARE
     v_esborrats INTEGER;
 BEGIN

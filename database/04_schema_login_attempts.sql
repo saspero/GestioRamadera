@@ -53,7 +53,9 @@ ALTER TABLE public.login_attempts ENABLE ROW LEVEL SECURITY;
 
 CREATE OR REPLACE FUNCTION public.fn_purgar_login_attempts()
 RETURNS INTEGER
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
 DECLARE
     v_esborrats INTEGER;
 BEGIN

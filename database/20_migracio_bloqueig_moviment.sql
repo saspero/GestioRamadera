@@ -32,6 +32,7 @@ COMMENT ON COLUMN tractaments.data_fi_bloqueig_moviment IS
 CREATE OR REPLACE FUNCTION fn_calcula_data_alliberament()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = tenant_00001, public
 AS $function$
 DECLARE
     v_dies_supressio INTEGER;

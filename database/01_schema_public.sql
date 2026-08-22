@@ -97,7 +97,9 @@ COMMENT ON TABLE public.audit_log IS
 
 CREATE OR REPLACE FUNCTION public.fn_set_updated_at()
 RETURNS TRIGGER
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
 BEGIN
     NEW.actualitzat_el = NOW();
     RETURN NEW;
