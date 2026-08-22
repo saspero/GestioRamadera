@@ -8,6 +8,20 @@ type RouteParams<P> = { params: Promise<P> }
 type Handler<P> = (request: NextRequest, ctx: CtxAmbTenant, params: P) => Promise<NextResponse>
 
 /**
+ * El paràmetre de context de Next.js ha de ser OBLIGATORI (mai
+ * `| undefined`) en el tipus exportat quan la ruta té segments
+ * dinàmics — el validador de tipus de `next build` (generat a
+ * `.next/types/app/**\/route.ts`) compara l'exportació contra un
+ * `RouteContext` concret per a rutes amb `[id]`, i `undefined` no hi
+ * encaixa. Per a rutes sense segments dinàmics (P=undefined), Next
+ * genera `SegmentParams=any` i no el comprova amb la mateixa
+ * estrictesa, així que aquí sí és segur ometre el segon argument.
+ */
+type WrappedHandler<P> = [P] extends [undefined]
+  ? (request: NextRequest) => Promise<NextResponse>
+  : (request: NextRequest, routeContext: RouteParams<P>) => Promise<NextResponse>
+
+/**
  * Embolcalla un handler d'API Route amb el patró estàndard que es
  * repetia, gairebé literalment, a ~63 route.ts de mòduls de tenant:
  * construir `TenantContext` (+ `tenantId`) de les capçaleres que
@@ -43,8 +57,8 @@ type Handler<P> = (request: NextRequest, ctx: CtxAmbTenant, params: P) => Promis
 export function withTenantContext<P = undefined>(
   opts: { rolsPermesos?: Rol[] },
   handler: Handler<P>
-) {
-  return async (request: NextRequest, routeContext?: RouteParams<P>): Promise<NextResponse> => {
+): WrappedHandler<P> {
+  const wrapped = async (request: NextRequest, routeContext?: RouteParams<P>): Promise<NextResponse> => {
     const ctx: CtxAmbTenant = {
       userId: Number(request.headers.get('x-user-id')),
       tenantSchema: request.headers.get('x-tenant-schema') ?? '',
@@ -67,4 +81,5 @@ export function withTenantContext<P = undefined>(
       return NextResponse.json({ error: 'Error intern del servidor' }, { status: 500 })
     }
   }
+  return wrapped as WrappedHandler<P>
 }
