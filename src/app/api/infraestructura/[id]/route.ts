@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { extreureIp } from '@/lib/http/ip'
 import { auditLog } from '@/lib/db/client'
 import { withTenantContext } from '@/lib/api/withTenantContext'
 import { actualitzarUbicacio, eliminarUbicacio } from '@/lib/db/queries/infraestructura'
@@ -68,7 +69,7 @@ export const DELETE = withTenantContext<{ id: string }>(
       accio: 'ELIMINAR_UBICACIO',
       taulaAfectada: 'ubicacions',
       registreId: Number(id),
-      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+      ipOrigen: extreureIp(request.headers),
     })
 
     return NextResponse.json({ ok: true })

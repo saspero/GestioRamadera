@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { extreureIp } from '@/lib/http/ip'
 import { auditLog } from '@/lib/db/client'
 import { withTenantContext } from '@/lib/api/withTenantContext'
 import { actualitzarEntradaMedicament } from '@/lib/db/queries/sanitari'
@@ -36,7 +37,7 @@ export const PATCH = withTenantContext<{ id: string }>(
       taulaAfectada: 'medicaments',
       registreId: Number(id),
       dadesJson: parsed.data,
-      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+      ipOrigen: extreureIp(request.headers),
     })
 
     return NextResponse.json({ ok: true })

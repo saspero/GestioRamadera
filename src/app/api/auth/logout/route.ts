@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { extreureIp } from '@/lib/http/ip'
 import { cookies } from 'next/headers'
 import { clearSessionCookies } from '@/lib/auth/session'
 import { verifyRefreshToken } from '@/lib/auth/jwt'
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
       tenantId,
       userId,
       accio: 'LOGOUT',
-      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+      ipOrigen: extreureIp(request.headers),
     })
   }
 

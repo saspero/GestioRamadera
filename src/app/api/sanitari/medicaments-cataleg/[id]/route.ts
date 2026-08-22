@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { extreureIp } from '@/lib/http/ip'
 import { auditLog } from '@/lib/db/client'
 import { withTenantContext } from '@/lib/api/withTenantContext'
 import { actualitzarMedicamentCataleg, eliminarMedicamentCataleg } from '@/lib/db/queries/sanitari'
@@ -48,7 +49,7 @@ export const PATCH = withTenantContext<{ id: string }>(
       taulaAfectada: 'medicaments_cataleg',
       registreId: Number(id),
       dadesJson: parsed.data,
-      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+      ipOrigen: extreureIp(request.headers),
     })
 
     return NextResponse.json({ ok: true })
@@ -91,7 +92,7 @@ export const DELETE = withTenantContext<{ id: string }>(
       accio: 'ELIMINAR_MEDICAMENT_CATALEG',
       taulaAfectada: 'medicaments_cataleg',
       registreId: Number(id),
-      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+      ipOrigen: extreureIp(request.headers),
     })
 
     return NextResponse.json({ ok: true })

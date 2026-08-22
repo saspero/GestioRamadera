@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { extreureIp } from '@/lib/http/ip'
 import { auditLog } from '@/lib/db/client'
 import { withTenantContext } from '@/lib/api/withTenantContext'
 import { getUsuaris, crearUsuari } from '@/lib/db/queries/configuracio'
@@ -55,7 +56,7 @@ export const POST = withTenantContext({ rolsPermesos: ['Admin'] }, async (reques
     taulaAfectada: 'public.users',
     registreId: resultat.id,
     dadesJson: { nom: parsed.data.nom, email: parsed.data.email, rol: parsed.data.rol },
-    ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+    ipOrigen: extreureIp(request.headers),
   })
 
   return NextResponse.json(resultat, { status: 201 })

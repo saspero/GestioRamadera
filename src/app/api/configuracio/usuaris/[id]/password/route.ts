@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { extreureIp } from '@/lib/http/ip'
 import { auditLog } from '@/lib/db/client'
 import { withTenantContext } from '@/lib/api/withTenantContext'
 import { canviarContrasenyaUsuari } from '@/lib/db/queries/configuracio'
@@ -42,7 +43,7 @@ export const PATCH = withTenantContext<{ id: string }>(
       accio: 'CANVIAR_CONTRASENYA_USUARI',
       taulaAfectada: 'public.users',
       registreId: Number(id),
-      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+      ipOrigen: extreureIp(request.headers),
     })
 
     return NextResponse.json({ ok: true })

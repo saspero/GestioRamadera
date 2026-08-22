@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { extreureIp } from '@/lib/http/ip'
 import { auditLog } from '@/lib/db/client'
 import { withTenantContext } from '@/lib/api/withTenantContext'
 import { importarMedicamentsMassiu } from '@/lib/db/queries/sanitari'
@@ -62,7 +63,7 @@ export const POST = withTenantContext({ rolsPermesos: ['Admin', 'Veterinari'] },
     accio: 'IMPORTAR_MEDICAMENTS',
     taulaAfectada: 'medicaments',
     dadesJson: resultat,
-    ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+    ipOrigen: extreureIp(request.headers),
   })
 
   return NextResponse.json(resultat)

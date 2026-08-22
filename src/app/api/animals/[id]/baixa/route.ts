@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { extreureIp } from '@/lib/http/ip'
 import { auditLog } from '@/lib/db/client'
 import { withTenantContext } from '@/lib/api/withTenantContext'
 import {
@@ -83,7 +84,7 @@ export const POST = withTenantContext<{ id: string }>(
       taulaAfectada: 'baixes',
       registreId: animalId,
       dadesJson: parsed.data,
-      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+      ipOrigen: extreureIp(request.headers),
     })
 
     return NextResponse.json({ ok: true })
@@ -127,7 +128,7 @@ export const PATCH = withTenantContext<{ id: string }>(
       taulaAfectada: 'baixes',
       registreId: animalId,
       dadesJson: parsed.data,
-      ipOrigen: request.headers.get('x-forwarded-for') ?? undefined,
+      ipOrigen: extreureIp(request.headers),
     })
 
     return NextResponse.json({ ok: true })

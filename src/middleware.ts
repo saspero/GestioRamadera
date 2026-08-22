@@ -44,11 +44,15 @@ export async function middleware(request: NextRequest) {
     const session = payload as AccessTokenPayload
 
     // Propagar el context de sessió a les API Routes via capçaleres internes
-    const response = NextResponse.next()
-    response.headers.set('x-user-id',      String(session.sub))
-    response.headers.set('x-tenant-id',    String(session.tenantId))
-    response.headers.set('x-tenant-schema', session.tenantSchema)
-    response.headers.set('x-user-rol',     session.rol)
+    // (NOMÉS cap a la petició — mai com a capçaleres de resposta, per no
+    // exposar dades internes com l'schema del tenant al client).
+    const requestHeaders = new Headers(request.headers)
+    requestHeaders.set('x-user-id',       String(session.sub))
+    requestHeaders.set('x-tenant-id',     String(session.tenantId))
+    requestHeaders.set('x-tenant-schema', session.tenantSchema)
+    requestHeaders.set('x-user-rol',      session.rol)
+
+    const response = NextResponse.next({ request: { headers: requestHeaders } })
 
     // Si al token li queden menys de 5 minuts, avisem el client perquè
     // llenci un refresh en segon pla (veure src/hooks/useSession.ts).
