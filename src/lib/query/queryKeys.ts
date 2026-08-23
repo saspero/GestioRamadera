@@ -85,4 +85,17 @@ export const queryKeys = {
     races: ['configuracio', 'races'] as const,
     general: ['configuracio', 'general'] as const,
   },
+  llistats: {
+    desats: ['llistats', 'desats'] as const,
+    definicio: (id: number) => ['llistats', 'definicio', id] as const,
+    catalegs: ['llistats', 'catalegs'] as const,
+    /** Previsualització en viu de l'editor — la clau inclou tota la definició perquè React Query la refresqui en canviar columnes/filtres/ordre/pàgina. */
+    previsualitzacio: (params: {
+      origen: string
+      columnes: string[]
+      filtres: unknown[]
+      ordre: unknown
+      pagina: number
+    }) => ['llistats', 'previsualitzacio', params] as const,
+  },
 }

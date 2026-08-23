@@ -689,6 +689,31 @@ CREATE TABLE component_llet (
 CREATE INDEX idx_component_llet_tipus ON component_llet(tipus_llet_id);
 
 
+-- ----------------------------------------------------------------
+-- Llistats personalitzables (mòdul Llistats, agost 2026 —
+-- database/30_migracio_llistats.sql)
+-- ----------------------------------------------------------------
+
+CREATE TABLE llistats_desats (
+    id             SERIAL PRIMARY KEY,
+    nom            VARCHAR(255) NOT NULL,
+    descripcio     TEXT,
+    origen         VARCHAR(30)  NOT NULL,
+    columnes       JSONB        NOT NULL,
+    filtres        JSONB        NOT NULL DEFAULT '[]',
+    ordre          JSONB,
+    creat_per      INTEGER      REFERENCES public.users(id) ON DELETE SET NULL,
+    creat_el       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    actualitzat_el TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT llistats_desats_columnes_no_buit CHECK (jsonb_array_length(columnes) > 0)
+);
+
+CREATE INDEX idx_llistats_desats_origen ON llistats_desats(origen);
+
+COMMENT ON TABLE llistats_desats IS
+    'Definicions d''informes personalitzables desats pel mòdul Llistats: origen, columnes seleccionades, filtres i ordre. La traducció a SQL viu al servidor (src/lib/db/queries/llistats.ts), mai al client.';
+
+
 -- ================================================================
 -- BLOC 3B — ÍNDEXS ADDICIONALS DE RENDIMENT (auditoria BD, agost 2026)
 -- ================================================================
@@ -811,6 +836,10 @@ CREATE TRIGGER trg_medicaments_updated_at
 
 CREATE TRIGGER trg_configuracio_updated_at
     BEFORE UPDATE ON configuracio_general
+    FOR EACH ROW EXECUTE FUNCTION public.fn_set_updated_at();
+
+CREATE TRIGGER trg_llistats_updated_at
+    BEFORE UPDATE ON llistats_desats
     FOR EACH ROW EXECUTE FUNCTION public.fn_set_updated_at();
 
 
@@ -1205,6 +1234,7 @@ ALTER TABLE configuracio_general    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE presets_llet_pols       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tipus_llet_cataleg      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE component_llet          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE llistats_desats         ENABLE ROW LEVEL SECURITY;
 
 
 -- ================================================================

@@ -9,6 +9,7 @@ import {
   Warehouse,
   Coins,
   ArrowRightLeft,
+  FileSpreadsheet,
   type LucideIcon,
 } from 'lucide-react'
 import { cowHead } from '@lucide/lab'
@@ -115,6 +116,12 @@ export const MENU_ITEMS: MenuItem[] = [
     label: 'Costos',
     href: '/costos',
     icon: Coins,
+    rolsPermesos: ['Admin', 'Veterinari'],
+  },
+  {
+    label: 'Llistats',
+    href: '/llistats',
+    icon: FileSpreadsheet,
     rolsPermesos: ['Admin', 'Veterinari'],
   },
   {

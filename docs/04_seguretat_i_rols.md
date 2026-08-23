@@ -55,6 +55,8 @@
 | **Configuració — Catàleg de races** | ✅ | ❌ | ❌ |
 | **Configuració — Gestió d'usuaris** | ✅ | ❌ | ❌ |
 | **Configuració — Paràmetres generals** | ✅ | ❌ | ❌ |
+| **Llistats — Crear/editar/exportar (Animals, Tractaments, Baixes, Pesades, Llet)** | ✅ | ✅ | ❌ |
+| **Llistats — Origen "Estoc" (sitges/magatzems)** | ✅ | ❌ | ❌ |
 
 > Les variants massives de baixa (`baixa-massiva`, `abarrar-massiva`,
 > `abarrar-completar-massiu`) apliquen el mateix criteri que la seva
