@@ -26,12 +26,6 @@ export const crearAnimalSchema = z.object({
   { message: 'Cal seleccionar una nau (i, opcionalment, una cort concreta)', path: ['zonaId'] }
 )
 
-export const actualitzarPesSchema = z.object({
-  animalId: z.number().int().positive(),
-  data:     z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  pesKg:    z.number().positive().max(2000),
-})
-
 /**
  * Validació d'una fila individual del CSV d'alta massiva.
  *
@@ -131,7 +125,6 @@ export const moureCortAnimalSchema = z
 export type MoureCortAnimalInput = z.infer<typeof moureCortAnimalSchema>
 
 export type CrearAnimalInput = z.infer<typeof crearAnimalSchema>
-export type ActualitzarPesInput = z.infer<typeof actualitzarPesSchema>
 export type FilaAltaMassiva = z.infer<typeof filaAltaMassivaSchema>
 export type AssignacioBase = z.infer<typeof assignacioBaseSchema>
 export type BulkImportInput = z.infer<typeof bulkImportSchema>

@@ -37,6 +37,12 @@ export type MenuItem = {
    * documentada a docs/04_seguretat_i_rols.md, secció 2.2.
    */
   rolsPermesos: Rol[]
+  /**
+   * Secció ajornada (desembre 2026, replantejament del projecte): no
+   * surt al menú de cap rol, però la pàgina, l'API i les dades es
+   * conserven. Per recuperar-la, només cal treure aquesta marca.
+   */
+  ajornat?: boolean
 }
 
 /**
@@ -69,6 +75,7 @@ export const MENU_ITEMS: MenuItem[] = [
     href: '/dashboard',
     icon: LayoutDashboard,
     rolsPermesos: ['Admin', 'Veterinari', 'Treballador'],
+    ajornat: true,
   },
   {
     label: 'Animals',
@@ -117,12 +124,14 @@ export const MENU_ITEMS: MenuItem[] = [
     href: '/costos',
     icon: Coins,
     rolsPermesos: ['Admin', 'Veterinari'],
+    ajornat: true,
   },
   {
     label: 'Llistats',
     href: '/llistats',
     icon: FileSpreadsheet,
     rolsPermesos: ['Admin', 'Veterinari'],
+    ajornat: true,
   },
   {
     label: 'Configuració',
@@ -146,5 +155,5 @@ export const MENU_ITEMS: MenuItem[] = [
  * igualment bloquejat pel backend.
  */
 export function getMenuForRol(rol: Rol): MenuItem[] {
-  return MENU_ITEMS.filter((item) => item.rolsPermesos.includes(rol))
+  return MENU_ITEMS.filter((item) => !item.ajornat && item.rolsPermesos.includes(rol))
 }

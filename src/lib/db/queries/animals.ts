@@ -348,28 +348,6 @@ export async function getFitxaAnimal(
 }
 
 /**
- * Registra el pes diari d'un animal.
- *
- * @param ctx - Context del tenant (schema, usuari, rol)
- * @param params - Animal, data i pes en kg
- * @returns Promise que es resol un cop desat el registre
- *
- * @remarks Control d'accés: Admin i Treballador.
- * @remarks Multitenancy: aïllat via queryTenant/search_path.
- */
-export async function registrarPes(
-  ctx: TenantContext,
-  params: { animalId: number; data: string; pesKg: number }
-): Promise<void> {
-  await queryTenant(
-    ctx,
-    `INSERT INTO registre_pes (animal_id, data, pes_kg, registrat_per)
-     VALUES ($1, $2, $3, $4)`,
-    [params.animalId, params.data, params.pesKg, ctx.userId]
-  )
-}
-
-/**
  * Comprova quins DIB d'una llista ja existeixen a la base de dades.
  *
  * @param ctx - Context del tenant (schema, usuari, rol)

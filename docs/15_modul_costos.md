@@ -4,6 +4,8 @@
 > **Última actualització:** Agost 2026
 > **Origen:** Ampliació sobre el punt pendent "Impacte econòmic" de `docs/06_modul_sanitari.md` (secció 5), més la petició explícita de veure costos per lot/animal/granja/cobert amb comparatives.
 
+> **⏸️ Mòdul ajornat (desembre 2026):** no surt al menú. El codi i les dades es conserven (marca `ajornat` a `src/lib/navigation/menuItems.ts`).
+
 ---
 
 ## 0. Estat d'Implementació

@@ -48,7 +48,7 @@
 └── src/
     ├── app/                           ← App Router de Next.js
     │   ├── layout.tsx                 ← Layout arrel (fonts, metadades globals)
-    │   ├── page.tsx                   ← Pàgina d'inici (redirigeix a /login o /dashboard)
+    │   ├── page.tsx                   ← Pàgina d'inici (redirigeix a /login o /animals)
     │   │
     │   ├── (auth)/                    ← Grup de rutes públiques (sense sidebar)
     │   │   └── login/
@@ -132,13 +132,11 @@
     │       └── CercadorRapid.tsx
     │
     ├── hooks/                         ← Custom React Hooks
-    │   ├── useAnimals.ts
-    │   └── useSession.ts
+    │   ├── useAutoRefresh.ts
+    │   └── useInfraestructura.ts
     │
     ├── types/                         ← Definicions de tipus TypeScript
-    │   ├── api.ts                     ← Tipus de request/response de l'API
-    │   ├── db.ts                      ← Tipus que reflecteixen les taules de la BD
-    │   └── session.ts                 ← Tipus del payload JWT
+    │   └── db.ts                      ← Tipus que reflecteixen les taules de la BD
     │
     └── middleware.ts                  ← Middleware global (protecció de rutes)
 ```

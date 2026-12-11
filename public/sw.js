@@ -15,7 +15,7 @@
 //   - Mai fa cache de l'HTML de cap pàgina autenticada — només
 //     d'assets estàtics públics i de la pròpia pàgina /offline.
 
-const CACHE_NAME = 'gestio-ramadera-v1'
+const CACHE_NAME = 'gestio-ramadera-v2'
 const OFFLINE_URL = '/offline'
 const PRECACHE_URLS = [OFFLINE_URL, '/manifest.json', '/icon.svg']
 

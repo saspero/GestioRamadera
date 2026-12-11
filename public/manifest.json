@@ -2,7 +2,7 @@
   "name": "Gestió Ramadera Bovina",
   "short_name": "GestióRamadera",
   "description": "Plataforma de gestió integral d'explotacions bovines",
-  "start_url": "/dashboard",
+  "start_url": "/animals",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#16a34a",

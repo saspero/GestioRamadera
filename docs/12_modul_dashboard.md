@@ -4,6 +4,8 @@
 > **Última actualització:** Juliol de 2026  
 > **Basat en:** Requisits directes de l'usuari + alertes ja previstes a `docs/README.md` (Estructura de Navegació)
 
+> **⏸️ Mòdul ajornat (desembre 2026):** no surt al menú. El codi i les dades es conserven (marca `ajornat` a `src/lib/navigation/menuItems.ts`).
+
 ---
 
 ## 1. Descripció General

@@ -166,9 +166,3 @@ export const CATALEG_PER_ORIGEN: Record<OrigenLlistat, DefinicioCampLlistat[]> =
 export function origenPerRol(rol: string): DefinicioOrigenLlistat[] {
   return ORIGENS.filter((o) => o.rolsPermesos.includes(rol as never))
 }
-
-export function catalegPerRol(origen: OrigenLlistat, rol: string): DefinicioCampLlistat[] {
-  const origenDef = ORIGENS.find((o) => o.key === origen)
-  if (!origenDef || !origenDef.rolsPermesos.includes(rol as never)) return []
-  return CATALEG_PER_ORIGEN[origen]
-}

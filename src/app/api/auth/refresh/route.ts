@@ -16,7 +16,7 @@ type UserRow = User & { tenantSchema: string; tenantId: number }
 /**
  * Renova l'access token a partir d'un refresh token vàlid.
  * Es crida automàticament pel client quan l'access token està a punt
- * de caducar (vegeu src/hooks/useSession.ts).
+ * de caducar (vegeu src/hooks/useAutoRefresh.ts).
  *
  * Rotació de refresh token: cada renovació emet un refresh token NOU
  * i revoca l'anterior (public.refresh_tokens.revoked_at) — el vell

@@ -55,7 +55,7 @@ export async function middleware(request: NextRequest) {
     const response = NextResponse.next({ request: { headers: requestHeaders } })
 
     // Si al token li queden menys de 5 minuts, avisem el client perquè
-    // llenci un refresh en segon pla (veure src/hooks/useSession.ts).
+    // llenci un refresh en segon pla (veure src/hooks/useAutoRefresh.ts).
     // No bloquegem la petició actual — només afegim un senyal.
     const araEnSegons = Math.floor(Date.now() / 1000)
     const segonsRestants = (session.exp ?? 0) - araEnSegons

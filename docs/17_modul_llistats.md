@@ -3,6 +3,8 @@
 > **Versió:** 1.0.0
 > **Data:** Agost 2026
 
+> **⏸️ Mòdul ajornat (desembre 2026):** no surt al menú. El codi i les dades es conserven (marca `ajornat` a `src/lib/navigation/menuItems.ts`).
+
 ---
 
 ## 0. Origen i Decisió de Disseny

@@ -53,8 +53,8 @@ function LoginForm() {
         return
       }
 
-      // Login correcte — redirigir al dashboard
-      router.push('/dashboard')
+      // Login correcte — redirigir a Animals
+      router.push('/animals')
       router.refresh()
 
     } catch {
