@@ -46,7 +46,8 @@ export type FitxaAnimal = {
   nomRaca: string | null
   dataNaixement: string | null
   sexe: 'Mascle' | 'Femella' | null
-  estatSalut: 'Sa' | 'En tractament' | 'Observació' | 'Crític'
+  /** True si té algun tractament vigent avui. */
+  enTractament: boolean
   estatActiu: boolean
   nomUbicacio: string | null
   nomZona: string | null

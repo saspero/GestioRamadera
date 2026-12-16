@@ -29,6 +29,15 @@ describe('formatNumber', () => {
     expect(formatNumber(1234.56)).toBe('1.234,56')
   })
 
+  it('respecta el nombre fix de decimals quan s\'indica', () => {
+    expect(formatNumber(3.2, 2)).toBe('3,20')
+    expect(formatNumber(12.3456, 1)).toBe('12,3')
+  })
+
+  it('no arrodoneix les dosis petites', () => {
+    expect(formatNumber(0.125)).toBe('0,125')
+  })
+
   it('gestiona el zero correctament', () => {
     expect(formatNumber(0)).toBe('0')
   })

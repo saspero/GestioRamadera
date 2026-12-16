@@ -242,7 +242,7 @@ export function ModalCrearBarreja({ onTancar, onDesat }: ModalCrearBarrejaProps)
         {quantitatTotal > 0 && (
           <p className="text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2">
             Total barrejat: {formatNumber(quantitatTotal)} {unitatContingutComuna} · Preu previst:{' '}
-            {formatNumber(preuPrevist)} € · Dies de supressió previstos: {diesSupressioPrevist}
+            {formatNumber(preuPrevist, 2)} € · Dies de supressió previstos: {diesSupressioPrevist}
             {quantitatPerUnitatPrevista !== null && (
               <>
                 {' '}

@@ -1,8 +1,15 @@
-import { Pool, PoolClient, QueryResultRow } from 'pg'
+import { Pool, PoolClient, QueryResultRow, types } from 'pg'
 
 if (!process.env.DATABASE_URL) {
   throw new Error('Variable d\'entorn DATABASE_URL no definida')
 }
+
+// Les columnes DATE es retornen com a text 'AAAA-MM-DD', no com a objecte
+// Date. Per defecte `pg` en fa un Date a mitjanit local, que en passar a
+// JSON esdevé un timestamp complet: trencava els `<input type="date">` i la
+// validació zod (p. ex. en editar un tractament amb data de fi), i amb un
+// fus horari diferent d'UTC podia desplaçar la data un dia.
+types.setTypeParser(types.builtins.DATE, (valor) => valor)
 
 // Pool de connexions reutilitzat entre invocacions serverless
 const pool = new Pool({

@@ -93,19 +93,19 @@ export function FitxaArxiuModal({ animalId, onTancar }: FitxaArxiuModalProps) {
                   <div>
                     <p className="text-xs text-gray-400">Rendiment</p>
                     <p className="text-gray-700">
-                      {fitxa.baixa.rendiment !== null ? `${formatNumber(fitxa.baixa.rendiment)}%` : '—'}
+                      {fitxa.baixa.rendiment !== null ? `${formatNumber(fitxa.baixa.rendiment, 1)}%` : '—'}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-400">Preu / kg</p>
                     <p className="text-gray-700">
-                      {fitxa.baixa.preuKg !== null ? `${formatNumber(fitxa.baixa.preuKg)} €` : '—'}
+                      {fitxa.baixa.preuKg !== null ? `${formatNumber(fitxa.baixa.preuKg, 2)} €` : '—'}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-400">Cost de transport</p>
                     <p className="text-gray-700">
-                      {fitxa.baixa.costTransport !== null ? `${formatNumber(fitxa.baixa.costTransport)} €` : '—'}
+                      {fitxa.baixa.costTransport !== null ? `${formatNumber(fitxa.baixa.costTransport, 2)} €` : '—'}
                     </p>
                   </div>
                 </div>
@@ -136,13 +136,13 @@ export function FitxaArxiuModal({ animalId, onTancar }: FitxaArxiuModalProps) {
                   <div>
                     <p className="text-xs text-gray-400">Preu/kg fins al llindar</p>
                     <p className="text-gray-700">
-                      {fitxa.baixa.preuKgFinsLlindar !== null ? `${formatNumber(fitxa.baixa.preuKgFinsLlindar)} €` : '—'}
+                      {fitxa.baixa.preuKgFinsLlindar !== null ? `${formatNumber(fitxa.baixa.preuKgFinsLlindar, 2)} €` : '—'}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-400">Preu/kg per sobre del llindar</p>
                     <p className="text-gray-700">
-                      {fitxa.baixa.preuKgMesLlindar !== null ? `${formatNumber(fitxa.baixa.preuKgMesLlindar)} €` : '—'}
+                      {fitxa.baixa.preuKgMesLlindar !== null ? `${formatNumber(fitxa.baixa.preuKgMesLlindar, 2)} €` : '—'}
                     </p>
                   </div>
                 </div>

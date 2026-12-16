@@ -12,7 +12,7 @@ import {
 import { crearAnimalSchema } from '@/lib/validators/animals'
 
 const COLUMNES_ORDRE_VALIDES: AnimalsOrdreCol[] = [
-  'dib', 'nomRaca', 'nomZona', 'nomLot', 'estatSalut', 'edatDies',
+  'dib', 'nomRaca', 'nomZona', 'nomLot', 'enTractament', 'edatDies',
 ]
 const MIDA_PAGINA_MAX = 100
 
@@ -100,7 +100,7 @@ export const POST = withTenantContext({ rolsPermesos: ['Admin', 'Veterinari'] },
     )
   }
 
-  const { dib, racaId, dataNaixement, sexe, lotId, cortId, zonaId } = parsed.data
+  const { dib, racaId, dataNaixement, sexe, lotId, cortId, zonaId, preuCompra } = parsed.data
 
   let resultat
   try {
@@ -112,6 +112,7 @@ export const POST = withTenantContext({ rolsPermesos: ['Admin', 'Veterinari'] },
       lotId,
       cortId,
       zonaId,
+      preuCompra,
     })
   } catch (dbError) {
     const isDuplicat = dbError instanceof Error && dbError.message.includes('duplicate key')

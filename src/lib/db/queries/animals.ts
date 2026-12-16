@@ -3,6 +3,23 @@ import type { AnimalActiu } from '@/types/db'
 import type { FiltresAnimals, FitxaAnimal } from '@/types/animals-extra'
 
 /**
+ * Expressió booleana: l'animal té algun tractament vigent avui.
+ *
+ * @remarks Criteri confirmat amb l'usuari (desembre 2026): el
+ * tractament compta des de `data_inici` fins a `data_fi_prevista`
+ * (aquest dia inclòs). Sense data de fi, només el dia d'inici. És
+ * independent del període de supressió, que es mostra a part.
+ * @remarks Substitueix `animals.estat_salut`, que cap pantalla no
+ * actualitzava i sempre valia 'Sa'. Requereix l'àlies `a` per a animals.
+ */
+const EN_TRACTAMENT = `EXISTS (
+         SELECT 1 FROM tractaments tv
+         WHERE tv.animal_id = a.id
+           AND tv.data_inici <= CURRENT_DATE
+           AND COALESCE(tv.data_fi_prevista, tv.data_inici) >= CURRENT_DATE
+       )`
+
+/**
  * Columnes i joins compartits per totes les variants de "llistat
  * d'animals actius" (getAnimalsActius, cercarPerDib,
  * getAnimalsActiusPaginat) — abans es repetien literalment a cada
@@ -14,7 +31,7 @@ const CAMPS_ANIMAL_ACTIU = `
        a.dib,
        r.nom_raca       AS "nomRaca",
        a.data_naixement AS "dataNaixement",
-       a.estat_salut    AS "estatSalut",
+       ${EN_TRACTAMENT} AS "enTractament",
        a.sexe,
        l.nom_lot        AS "nomLot",
        l.id             AS "lotId",
@@ -100,7 +117,7 @@ export async function cercarPerDib(
   )
 }
 
-export type AnimalsOrdreCol = 'dib' | 'nomRaca' | 'nomZona' | 'nomLot' | 'estatSalut' | 'edatDies'
+export type AnimalsOrdreCol = 'dib' | 'nomRaca' | 'nomZona' | 'nomLot' | 'enTractament' | 'edatDies'
 
 export type FiltresAnimalsPaginat = {
   cerca?: string
@@ -121,7 +138,7 @@ const COLUMNES_ORDRE_PERMESES: Record<AnimalsOrdreCol, string> = {
   nomRaca: '"nomRaca"',
   nomZona: '"nomZona"',
   nomLot: '"nomLot"',
-  estatSalut: '"estatSalut"',
+  enTractament: '"enTractament"',
   edatDies: '"edatDies"',
 }
 
@@ -264,7 +281,7 @@ export async function getFitxaAnimal(
     nomRaca: string | null
     dataNaixement: string | null
     sexe: 'Mascle' | 'Femella' | null
-    estatSalut: 'Sa' | 'En tractament' | 'Observació' | 'Crític'
+    enTractament: boolean
     estatActiu: boolean
     nomUbicacio: string | null
     nomZona: string | null
@@ -280,7 +297,7 @@ export async function getFitxaAnimal(
        r.nom_raca       AS "nomRaca",
        a.data_naixement AS "dataNaixement",
        a.sexe,
-       a.estat_salut    AS "estatSalut",
+       ${EN_TRACTAMENT} AS "enTractament",
        a.estat_actiu    AS "estatActiu",
        u.nom            AS "nomUbicacio",
        z.nom            AS "nomZona",
@@ -473,13 +490,14 @@ export async function crearAnimalIndividual(
     lotId: number
     cortId?: number
     zonaId?: number
+    preuCompra?: number
   }
 ): Promise<{ id: number }> {
   const rows = await queryTenant<{ id: number }>(
     ctx,
     `WITH nou_animal AS (
-       INSERT INTO animals (dib, raca_id, data_naixement, sexe)
-       VALUES ($1, $2, $3, $4)
+       INSERT INTO animals (dib, raca_id, data_naixement, sexe, preu_compra)
+       VALUES ($1, $2, $3, $4, $8)
        RETURNING id
      ),
      nova_distribucio AS (
@@ -495,6 +513,7 @@ export async function crearAnimalIndividual(
       params.lotId,
       params.cortId ?? null,
       params.zonaId ?? null,
+      params.preuCompra ?? null,
     ]
   )
   return rows[0]

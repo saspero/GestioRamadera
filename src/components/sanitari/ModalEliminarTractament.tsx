@@ -6,6 +6,7 @@ import { Modal } from '@/components/ui/Modal'
 import { ModalAccions } from '@/components/ui/ModalAccions'
 import { queryKeys } from '@/lib/query/queryKeys'
 import { toastExit, toastError } from '@/lib/toast/toastHelpers'
+import { formatDate } from '@/lib/format'
 import type { TractamentAmbMedicament, MotiuEliminacioTractament } from '@/types/sanitari'
 
 type ModalEliminarTractamentProps = {
@@ -62,6 +63,7 @@ export function ModalEliminarTractament({ tractament, onTancar, onEliminat }: Mo
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.sanitari.tractaments })
+      queryClient.invalidateQueries({ queryKey: queryKeys.sanitari.medicaments })
       queryClient.invalidateQueries({ queryKey: queryKeys.animals.all })
       toastExit('Tractament eliminat')
       onEliminat()
@@ -85,13 +87,13 @@ export function ModalEliminarTractament({ tractament, onTancar, onEliminat }: Mo
     <Modal titol={`Eliminar tractament — ${tractament.animalDib}`} onTancar={onTancar} mida="sm" peu={peu}>
       <div className="space-y-4">
         <div className="text-sm bg-gray-50 rounded-lg px-3 py-2">
-          <p className="text-gray-700">{tractament.nomMedicament} — {tractament.dataInici}</p>
+          <p className="text-gray-700">{tractament.nomMedicament} — {formatDate(tractament.dataInici)}</p>
         </div>
 
         {encaraEnSupressio && (
           <p className="text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2">
             Aquest animal encara està en període de supressió per aquest
-            tractament (fins al {tractament.dataAlliberament}). En eliminar-lo,
+            tractament (fins al {formatDate(tractament.dataAlliberament as string)}). En eliminar-lo,
             el bloqueig comercial s&apos;aixecarà immediatament.
           </p>
         )}

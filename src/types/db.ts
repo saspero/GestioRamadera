@@ -66,7 +66,8 @@ export type AnimalActiu = {
   dib:           string
   nomRaca:       string | null
   dataNaixement: Date | null
-  estatSalut:    EstatSalut
+  /** True si té algun tractament vigent avui (vegeu EN_TRACTAMENT a queries/animals.ts). */
+  enTractament:  boolean
   sexe:          Sexe | null
   nomLot:        string | null
   lotId:         number | null

@@ -21,6 +21,8 @@ export const crearAnimalSchema = z.object({
   lotId:         z.number().int().positive({ message: 'Cal seleccionar un lot' }),
   cortId:        z.number().int().positive().optional(),
   zonaId:        z.number().int().positive().optional(),
+  /** Cost de compra de l'animal (€). Opcional, igual que a l'alta massiva. */
+  preuCompra:    z.number().nonnegative().optional(),
 }).refine(
   (data) => (data.cortId !== undefined) !== (data.zonaId !== undefined),
   { message: 'Cal seleccionar una nau (i, opcionalment, una cort concreta)', path: ['zonaId'] }

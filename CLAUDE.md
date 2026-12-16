@@ -30,9 +30,7 @@ npm run test:watch    # vitest watch mode
 Run a single test file: `npx vitest run src/lib/logistica/logistica-calculs.test.ts`
 Run tests matching a name: `npx vitest run -t "nom del test"`
 
-Vitest currently fails at startup, before running any test: `vite-tsconfig-paths` is ESM-only and can't be loaded from `vitest.config.ts` (it needs to be `vitest.config.mts`), and `vitest.setup.ts` imports `@testing-library/jest-dom`, which isn't in `package.json`. Until that is fixed, `npm run type-check` and `npm run build` are the available checks.
-
-Tests are colocated (`*.test.ts` next to the source) and only cover pure logic so far. There is no e2e suite.
+Tests are colocated (`*.test.ts` next to the source) and cover pure logic and the middleware; SQL queries have no automated tests. There is no e2e suite.
 
 ## Database scripts
 
@@ -52,13 +50,15 @@ Each tenant (farm) gets its own Postgres schema (`tenant_00001`, zero-padded to 
 
 - `queryTenant(ctx, sql, params)` in `src/lib/db/client.ts` is the only way tenant data should be queried. It wraps the query in an explicit `BEGIN`/`SET LOCAL search_path`/`COMMIT` transaction — **`SET LOCAL` only takes effect inside an explicit transaction**, so this wrapping is load-bearing, not incidental. Never call `pool.query` directly for tenant data.
 - Each `queryTenant` call is its own transaction, so two consecutive calls are **not** atomic. Writes that must succeed or fail together go in a single statement with chained CTEs (`WITH nova_baixa AS (INSERT ... RETURNING ...) ...`); see `baixes.ts` and `logistica.ts` in `src/lib/db/queries/`.
+- Inside one statement, all CTEs see the same snapshot and an unreferenced data-modifying CTE runs *after* the main query. To use a row's old values while updating it, read them in a CTE that the main `UPDATE` also references (see `actualitzarTractament`).
+- `DATE` columns come back as `'YYYY-MM-DD'` strings, not `Date` objects (type parser set in `client.ts`); timestamps are still `Date`.
 - `queryPublic(sql, params)` is for the public schema only (`tenants`, `users`, `audit_log`, `login_attempts`, `login_log`, `refresh_tokens`) — global/cross-tenant operations (login, provisioning).
 - `auditLog(...)` should be called from every state-changing operation that matters for compliance (see `04_seguretat_i_rols.md` — 5-year retention requirement).
 
 ### Auth flow
 
 - `src/middleware.ts` runs on every request (Edge). It verifies the `access_token` JWT cookie, and on success injects trusted context into request headers for downstream API routes: `x-user-id`, `x-tenant-id`, `x-tenant-schema`, `x-user-rol`. Set these only on the forwarded *request*, never on the response (it would leak the tenant schema to the client). It also stamps `x-token-refresh-suggested: true` when the token has <5 min left, which the client (`useAutoRefresh`) uses to silently refresh in the background.
-- Anything reachable without a session cookie must be listed in `PUBLIC_ROUTES` in the middleware. `/api/cron/*` currently is not, so cron requests get a 401 from the middleware before reaching the route's `CRON_SECRET` check.
+- Anything reachable without a session cookie must be listed in `PUBLIC_ROUTES` in the middleware and protect itself (as `/api/cron/*` does with `CRON_SECRET`).
 - API routes get their `TenantContext` from those headers through `withTenantContext` (see below) — they do **not** re-verify the JWT themselves; the middleware has already done that. Do not remove or bypass the header propagation.
 - Refresh tokens rotate on every use (`/api/auth/refresh`): access and refresh tokens are reissued together. Each refresh token's `jti` is stored in `public.refresh_tokens`, so logout really revokes it, and reusing an already revoked token is treated as theft and revokes all of that user's tokens.
 - Roles are `Admin` / `Veterinari` / `Treballador`. Each handler declares its own via `withTenantContext({ rolsPermesos: [...] }, ...)`; omitting `rolsPermesos` opens it to any authenticated role. There is no central permission table (`src/lib/auth/roles.ts`, mentioned in `docs/11` and some comments, does not exist). Take the correct roles from the matrix in `docs/04_seguretat_i_rols.md`, and keep the matrix, the route and `menuItems.ts` in sync.

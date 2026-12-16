@@ -242,6 +242,17 @@ Usuari revisa i confirma
    - Es desconta la dosi de `nombre_unitats` del medicament (`dosi_total / quantitat_per_unitat`).
    - L'animal queda en **bloqueig comercial** fins a la `data_alliberament`.
 
+### 4.2b. Editar i eliminar tractaments [CORREGIT — desembre 2026]
+
+- **Editar** (`PATCH /api/sanitari/tractaments/[id]`): si canvia la dosi, la diferència es desconta o es retorna a l'estoc del medicament i el cost es recalcula al preu de l'entrada; si la dosi no canvia, ni l'estoc ni el cost es toquen. Si no hi ha prou estoc per a l'augment, es rebutja amb 409 i no es canvia res. Una data de fi anterior a la d'inici dona 400. Queda registrat a l'audit log (`ACTUALITZAR_TRACTAMENT`).
+- **Eliminar**: la dosi aplicada torna a l'estoc del medicament, i el tractament es copia al registre d'eliminats.
+- Tot es fa en una sola sentència SQL (CTE encadenades), de manera que estoc i tractament no poden quedar desquadrats.
+- Abans d'aquesta correcció, editar o eliminar no ajustava l'estoc: l'estoc actual dels medicaments pot necessitar una revisió manual.
+
+### 4.2c. Animal "en tractament" [NOU — desembre 2026]
+
+Un animal està **en tractament** si té algun tractament amb `data_inici ≤ avui ≤ data_fi_prevista`; el darrer dia previst encara compta. Sense data de fi, només ho està el dia d'inici. Es calcula al moment (no es desa) i es mostra a la columna "Tractament" del llistat d'animals i a la fitxa. És independent del bloqueig per supressió (secció 4.3), que pot durar més.
+
 ### 4.3. Bloqueig Comercial per Supressió
 
 - Mentre la `data_alliberament` sigui futura, l'animal **no pot ser registrat com a venda** al mòdul de baixes.
@@ -271,7 +282,7 @@ Aquest cost es consulta i s'agrega per animal, lot, cobert o granja des del **m�
 | `medicaments` | Alta, actualització d'estoc, consulta |
 | `barreges_components` | Alta en crear una barreja — traçabilitat dels medicaments origen |
 | `tractaments` | Alta per tractament aplicat |
-| `animals` | Lectura per seleccionar animals; `estat_salut` s'actualitza |
+| `animals` | Lectura per seleccionar animals (`estat_salut` ja no es fa servir als mòduls actius — veure 4.2c) |
 | `public.audit_log` | Registre de totes les altes i aplicacions de tractaments |
 
 > DDL complet a [`02_model_de_dades.md`](./02_model_de_dades.md), secció 3 (Mòdul Sanitari).
@@ -288,6 +299,8 @@ Aquest cost es consulta i s'agrega per animal, lot, cobert o granja des del **m�
 | `/api/sanitari/medicaments/bulk-import` | POST | Admin, Veterinari | Confirma la importació (actualitza duplicats automàticament) |
 | `/api/sanitari/tractaments` | GET | Tots | Llistat de tractaments aplicats |
 | `/api/sanitari/tractaments` | POST | Admin, Veterinari | Aplica un tractament (individual o `lotId` per expandir-lo) |
+| `/api/sanitari/tractaments/[id]` | PATCH, DELETE | Admin, Veterinari | Edita o elimina un tractament, ajustant estoc i cost (secció 4.2b) |
+| `/api/sanitari/medicaments/[id]` | DELETE | Admin, Veterinari | Elimina una entrada d'estoc; 409 si algun tractament o barreja la fa servir |
 | `/api/sanitari/medicaments-cataleg` | GET, POST | Admin, Veterinari (GET: tots 3 rols) | Llistat i creació de medicaments al catàleg |
 | `/api/sanitari/medicaments` | POST | Admin, Veterinari | **Canvi de semàntica**: ara afegeix una entrada d'estoc (`medicamentCatalegId`, lot, quantitat, unitat, preu), no crea el catàleg |
 | `/api/sanitari/medicaments/barreges` | POST | Admin, Veterinari | Crea una barreja ("porro") a partir de l'estoc de diversos medicaments (secció 2c) |

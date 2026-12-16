@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
-import tsconfigPaths from 'vite-tsconfig-paths'
+import { fileURLToPath } from 'node:url'
 
 /**
  * Configuració de Vitest per al projecte.
@@ -9,12 +9,13 @@ import tsconfigPaths from 'vite-tsconfig-paths'
  * (Modal, hooks) que interactuen amb el DOM. Els tests de lògica
  * pura de backend (queries, càlculs) no el necessiten però no els
  * perjudica tenir-lo actiu igualment.
- * @remarks tsconfigPaths: permet fer servir els mateixos àlies
- * `@/...` que ja s'usen a tot el projecte Next.js, sense haver de
- * duplicar la configuració de resolució de mòduls.
+ * @remarks L'àlies `@` ha de coincidir amb `paths` de tsconfig.json.
  */
 export default defineConfig({
-  plugins: [react(), tsconfigPaths()],
+  plugins: [react()],
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

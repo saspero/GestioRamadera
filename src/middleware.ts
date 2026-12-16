@@ -13,6 +13,9 @@ const PUBLIC_ROUTES = [
   '/manifest.json',
   '/sw.js',
   '/offline',
+  // Vercel Cron no envia cap cookie de sessió: aquestes rutes es
+  // protegeixen elles mateixes amb CRON_SECRET.
+  '/api/cron/',
 ]
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET)

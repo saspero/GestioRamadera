@@ -767,8 +767,18 @@ export async function getAnimalIdsDelLot(
  * @remarks NOMÉS aquests tres camps són editables — l'animal, el
  * medicament i la data d'inici no es poden canviar un cop aplicat
  * el tractament.
- * @remarks NO ajusta retroactivament l'estoc del medicament — el
- * descompte ja es va fer en aplicar el tractament originalment.
+ * @remarks Si canvia la dosi (desembre 2026, FIX), l'estoc del
+ * medicament s'ajusta per la diferència i `cost_calculat` es recalcula
+ * amb el preu ACTUAL de l'entrada (és una correcció, mateix criteri
+ * que `actualitzarConsum` a logistica.ts). Si la dosi no canvia, ni
+ * l'estoc ni el cost es toquen.
+ * @remarks Si la dosi nova supera l'estoc, la constraint
+ * `medicaments_nombre_unitats_valid` desfà tota l'operació;
+ * l'endpoint ho tradueix a un 409.
+ * @remarks L'UPDATE final ha de llegir d'`anterior`: així la dosi antiga
+ * es captura abans de modificar la fila. Si no, l'ajust d'estoc
+ * s'executaria després i no trobaria cap diferència.
+ * @returns `false` si el tractament no existeix
  * @remarks Control d'accés: Admin i Veterinari.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
@@ -776,20 +786,44 @@ export async function actualitzarTractament(
   ctx: TenantContext,
   id: number,
   params: { dosiAplicada?: number; dataFiPrevista?: string; notes?: string }
-): Promise<void> {
-  await queryTenant(
+): Promise<boolean> {
+  const rows = await queryTenant<{ id: number }>(
     ctx,
-    `UPDATE tractaments
-     SET dosi_aplicada = $1, data_fi_prevista = $2, notes = $3
-     WHERE id = $4`,
+    `WITH anterior AS (
+       SELECT medicament_id, dosi_aplicada
+       FROM tractaments
+       WHERE id = $4
+       FOR UPDATE
+     ),
+     ajust_estoc AS (
+       UPDATE medicaments m
+       SET nombre_unitats = m.nombre_unitats
+         - (COALESCE($1::decimal, 0) - COALESCE(an.dosi_aplicada, 0)) / m.quantitat_per_unitat
+       FROM anterior an
+       WHERE m.id = an.medicament_id
+         AND an.dosi_aplicada IS DISTINCT FROM $1::decimal
+     )
+     UPDATE tractaments t
+     SET dosi_aplicada = $1::decimal,
+         data_fi_prevista = $2::date,
+         notes = $3,
+         cost_calculat = CASE
+           WHEN an.dosi_aplicada IS NOT DISTINCT FROM $1::decimal THEN t.cost_calculat
+           ELSE ($1::decimal / m.quantitat_per_unitat) * m.preu_compra
+         END
+     FROM medicaments m, anterior an
+     WHERE t.id = $4 AND m.id = an.medicament_id
+     RETURNING t.id`,
     [params.dosiAplicada ?? null, params.dataFiPrevista ?? null, params.notes ?? null, id]
   )
+  return rows.length > 0
 }
 
 /**
  * Elimina un tractament (DELETE real — decisió confirmada amb
  * l'usuari), després de desar-ne una còpia (snapshot) al log
- * d'eliminacions amb el motiu indicat.
+ * d'eliminacions amb el motiu indicat, i retorna la dosi a l'estoc
+ * del medicament (desembre 2026, FIX) — tot en una sola transacció.
  *
  * @remarks IMPORTANT: si l'animal encara estava en període de
  * supressió per aquest tractament, eliminar-lo aixeca el bloqueig
@@ -809,6 +843,12 @@ export async function eliminarTractament(
        WHERE t.id = $1
        RETURNING t.id, t.animal_id, t.medicament_id, t.data_inici,
                  t.data_alliberament, t.dosi_aplicada, t.unitat_dosi
+     ),
+     retorn_estoc AS (
+       UPDATE medicaments m
+       SET nombre_unitats = m.nombre_unitats + te.dosi_aplicada / m.quantitat_per_unitat
+       FROM tractament_eliminat te
+       WHERE m.id = te.medicament_id AND te.dosi_aplicada IS NOT NULL
      ),
      dades AS (
        SELECT

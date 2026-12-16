@@ -12,18 +12,11 @@ import { FitxaAnimalModal } from '@/components/animals/FitxaAnimalModal'
 import { ModalBaixaMassiva } from '@/components/animals/ModalBaixaMassiva'
 import { PaginacioControls } from '@/components/ui/PaginacioControls'
 import { queryKeys } from '@/lib/query/queryKeys'
-import type { AnimalActiu, EstatSalut } from '@/types/db'
-
-const COLORS_SALUT: Record<EstatSalut, string> = {
-  Sa: 'bg-green-100 text-green-700',
-  'En tractament': 'bg-amber-100 text-amber-700',
-  Observació: 'bg-blue-100 text-blue-700',
-  Crític: 'bg-red-100 text-red-700',
-}
+import type { AnimalActiu } from '@/types/db'
 
 const MIDA_PAGINA = 25
 
-type ColumnaOrdenable = 'dib' | 'nomRaca' | 'nomZona' | 'nomLot' | 'estatSalut' | 'edatDies'
+type ColumnaOrdenable = 'dib' | 'nomRaca' | 'nomZona' | 'nomLot' | 'enTractament' | 'edatDies'
 type DireccioOrdre = 'asc' | 'desc'
 
 type TaulaAnimalsProps = {
@@ -188,7 +181,7 @@ export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: Taula
     { key: 'nomRaca', label: 'Raça' },
     { key: 'nomZona', label: 'Cobert' },
     { key: 'nomLot', label: 'Lot / Cort' },
-    { key: 'estatSalut', label: 'Estat de salut' },
+    { key: 'enTractament', label: 'Tractament' },
     { key: 'edatDies', label: 'Edat (dies)', alinea: 'right' },
   ]
 
@@ -298,11 +291,13 @@ export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: Taula
                     )}
                   </td>
                   <td className="px-4 py-2.5">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-xs font-medium ${COLORS_SALUT[animal.estatSalut]}`}
-                    >
-                      {animal.estatSalut}
-                    </span>
+                    {animal.enTractament ? (
+                      <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700">
+                        En tractament
+                      </span>
+                    ) : (
+                      <span className="text-gray-400">—</span>
+                    )}
                   </td>
                   <td className="px-4 py-2.5 text-right text-gray-700">
                     {animal.edatDies !== null ? formatNumber(animal.edatDies) : '—'}

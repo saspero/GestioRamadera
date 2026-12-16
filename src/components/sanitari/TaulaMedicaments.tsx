@@ -96,7 +96,7 @@ export function TaulaMedicaments({
                 <td className={`px-4 py-2.5 text-right ${m.quantitatEstocTotal <= 0 ? 'text-red-600 font-medium' : 'text-gray-700'}`}>
                   {formatNumber(m.quantitatEstocTotal)} {m.unitatContingut}
                 </td>
-                <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(m.preuCompra)} €</td>
+                <td className="px-4 py-2.5 text-right text-gray-700">{formatNumber(m.preuCompra, 2)} €</td>
                 <td className="px-4 py-2.5 text-right text-gray-700">{m.diesSupressio}</td>
                 {potEditar && (
                   <td className="px-4 py-2.5">

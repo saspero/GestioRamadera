@@ -4,16 +4,22 @@
  * (Ex: 1.234,56), tal com estableix docs/README.md.
  *
  * @param valor - Número a formatar
- * @param decimals - Nombre de decimals a mostrar (per defecte 0)
+ * @param decimals - Nombre fix de decimals. Si s'omet, es mostren els
+ * que tingui el valor, fins a 3 (la precisió de dosis i tones a la BD)
  * @returns Cadena formatada segons la convenció catalana
  *
  * @remarks Utilitza Intl.NumberFormat amb locale 'ca-ES', que ja
- * aplica coma decimal i punt de milers nativament.
+ * aplica coma decimal i punt de milers nativament. `useGrouping:
+ * 'always'` és necessari perquè, per defecte, 'ca-ES' no posa el punt
+ * als números de quatre xifres (1234 en lloc de 1.234).
+ * @remarks FIX (desembre 2026): abans, sense `decimals` s'arrodonia a
+ * enters — una dosi d'1,5 ml es mostrava com "2" i 3,20 €/kg com "3".
  */
-export function formatNumber(valor: number, decimals = 0): string {
+export function formatNumber(valor: number, decimals?: number): string {
   return new Intl.NumberFormat('ca-ES', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
+    minimumFractionDigits: decimals ?? 0,
+    maximumFractionDigits: decimals ?? 3,
+    useGrouping: 'always',
   }).format(valor)
 }
 

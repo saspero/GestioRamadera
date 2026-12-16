@@ -6,6 +6,7 @@ import { Modal } from '@/components/ui/Modal'
 import { ModalAccions } from '@/components/ui/ModalAccions'
 import { queryKeys } from '@/lib/query/queryKeys'
 import { toastExit, toastError } from '@/lib/toast/toastHelpers'
+import { formatDate } from '@/lib/format'
 import type { TractamentAmbMedicament } from '@/types/sanitari'
 
 type ModalEditarTractamentProps = {
@@ -25,8 +26,8 @@ type ModalEditarTractamentProps = {
  * @remarks NOMÉS aquests tres camps són editables (decisió confirmada
  * amb l'usuari) — l'animal, el medicament i la data d'inici es
  * mostren de només lectura, sense cap camp per canviar-los.
- * @remarks Editar la dosi NO ajusta retroactivament l'estoc del
- * medicament ja descomptat en aplicar el tractament.
+ * @remarks Editar la dosi ajusta l'estoc del medicament i el cost del
+ * tractament (al backend, vegeu actualitzarTractament).
  * @remarks Control d'accés: només es munta des de la pàgina de
  * Sanitari quan rol === 'Admin' || 'Veterinari'.
  */
@@ -55,6 +56,8 @@ export function ModalEditarTractament({ tractament, onTancar, onDesat }: ModalEd
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.sanitari.tractaments })
+      queryClient.invalidateQueries({ queryKey: queryKeys.sanitari.medicaments })
+      queryClient.invalidateQueries({ queryKey: queryKeys.animals.all })
       toastExit('Tractament actualitzat')
       onDesat()
     },
@@ -86,7 +89,7 @@ export function ModalEditarTractament({ tractament, onTancar, onDesat }: ModalEd
           </div>
           <div>
             <p className="text-xs text-gray-400">Data d&apos;inici</p>
-            <p className="text-gray-700">{tractament.dataInici}</p>
+            <p className="text-gray-700">{formatDate(tractament.dataInici)}</p>
           </div>
         </div>
 
@@ -106,6 +109,7 @@ export function ModalEditarTractament({ tractament, onTancar, onDesat }: ModalEd
           <label className="block text-sm font-medium text-gray-700 mb-1">Data de fi prevista</label>
           <input
             type="date"
+            min={tractament.dataInici}
             value={dataFiPrevista}
             onChange={(e) => setDataFiPrevista(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"

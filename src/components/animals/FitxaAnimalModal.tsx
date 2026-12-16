@@ -20,13 +20,6 @@ type FitxaAnimalModalProps = {
 
 type Vista = 'general' | 'tractaments'
 
-const COLORS_SALUT: Record<string, string> = {
-  Sa: 'bg-green-100 text-green-700',
-  'En tractament': 'bg-amber-100 text-amber-700',
-  Observació: 'bg-blue-100 text-blue-700',
-  Crític: 'bg-red-100 text-red-700',
-}
-
 /**
  * Modal amb la fitxa completa d'un animal: dades bàsiques, ubicació
  * actual i historial de pesos a la pestanya "General"; historial de
@@ -162,12 +155,14 @@ export function FitxaAnimalModal({
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-400">Estat de salut</p>
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${COLORS_SALUT[fitxa.estatSalut]}`}
-                    >
-                      {fitxa.estatSalut}
-                    </span>
+                    <p className="text-xs text-gray-400">En tractament</p>
+                    {fitxa.enTractament ? (
+                      <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700">
+                        Sí
+                      </span>
+                    ) : (
+                      <p className="font-medium text-gray-900">No</p>
+                    )}
                   </div>
                 </div>
 

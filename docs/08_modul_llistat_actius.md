@@ -20,7 +20,7 @@ El disseny original (secció 5) reservava l'alta individual exclusivament a Admi
 
 | Funcionalitat | Estat | Detall |
 |---|---|---|
-| Llistat d'animals actius (secció 2.2 vista global) | ✅ Implementat | `GET /api/animals`, taula amb raça/lot/cort/estat de salut/edat |
+| Llistat d'animals actius (secció 2.2 vista global) | ✅ Implementat | `GET /api/animals`, taula amb raça/lot/cort/en tractament/edat |
 | Cercador ràpid pel DIB (secció 2.1) | ✅ Implementat | Debounce 250ms, `GET /api/animals?cerca=` |
 | Indicador de bloqueig comercial (secció 2.3) | ✅ Implementat | Icona sense xifra de dies (detall exacte pendent de la fitxa individual) |
 | Altes massives per CSV (secció 4) | ✅ Implementat | Només CSV en aquesta versió; Excel (.xlsx) pendent |
@@ -209,10 +209,14 @@ Botó **"Alta individual"**, visible per a **Admin i Veterinari**, a la pantalla
 
 **Filtres en cascada:** Tres desplegables independents (Granja, Nau, Lot) sobre la taula d'animals actius. El filtratge es fa íntegrament al client, sobre les dades ja carregades per `GET /api/animals` — no genera peticions addicionals. Els catàlegs per als desplegables provenen de `GET /api/animals/filtres`.
 
-**Ordenació de columnes:** Clicant la capçalera de DIB, Raça, Lot/Cort, Estat de salut o Edat s'ordena la taula (asc → desc → sense ordre). Igual que els filtres, és 100% client-side.
+**Ordenació de columnes:** Clicant la capçalera de DIB, Raça, Lot/Cort, Tractament o Edat s'ordena la taula (asc → desc → sense ordre). Igual que els filtres, és 100% client-side.
 
 **Fitxa de l'animal:** En clicar una fila de la taula (fora de la casella de selecció) s'obre un modal amb:
-- Dades bàsiques (DIB, raça, sexe, data de naixement, edat, estat de salut)
+- Dades bàsiques (DIB, raça, sexe, data de naixement, edat, en tractament, preu de compra)
+
+**En tractament [NOU — desembre 2026]:** substitueix l'antic "estat de salut", que ningú actualitzava. Criteri a `docs/06_modul_sanitari.md`, secció 4.2c.
+
+**Alta individual:** el formulari inclou el preu de compra (opcional, en euros).
 - Ubicació actual (granja, nau, cort, lot)
 - Historial complet de pesos registrats
 - Historial complet de tractaments (medicació)

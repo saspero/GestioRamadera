@@ -22,7 +22,7 @@ type ModalAltaIndividualProps = {
 
 /**
  * Modal d'alta individual d'un animal, amb formulari directe
- * (DIB, raça, data de naixement, sexe, lot i cort).
+ * (DIB, raça, data de naixement, sexe, lot, cort i preu de compra).
  *
  * @param props.onTancar - Callback per tancar el modal sense confirmar
  * @param props.onAltaCompletada - Callback en confirmar amb èxit
@@ -51,6 +51,7 @@ export function ModalAltaIndividual({ onTancar, onAltaCompletada }: ModalAltaInd
   const [lotId, setLotId] = useState<number | ''>('')
   const [zonaId, setZonaId] = useState<number | ''>('')
   const [cortId, setCortId] = useState<number | ''>('')
+  const [preuCompra, setPreuCompra] = useState('')
 
   function handleCanviZona(valor: number | '') {
     setZonaId(valor)
@@ -72,6 +73,7 @@ export function ModalAltaIndividual({ onTancar, onAltaCompletada }: ModalAltaInd
           lotId,
           cortId: cortId !== '' ? cortId : undefined,
           zonaId: cortId === '' ? zonaId : undefined,
+          preuCompra: preuCompra.trim() ? Number(preuCompra) : undefined,
         }),
       })
       const json = await res.json()
@@ -225,6 +227,23 @@ export function ModalAltaIndividual({ onTancar, onAltaCompletada }: ModalAltaInd
               </select>
             </div>
           )}
+
+          <div>
+            <label htmlFor="alta-preu-compra" className="block text-sm font-medium text-gray-700 mb-1">
+              Preu de compra (€)
+              <span className="font-normal text-gray-400"> (opcional)</span>
+            </label>
+            <input
+              id="alta-preu-compra"
+              type="number"
+              min="0"
+              step="0.01"
+              value={preuCompra}
+              onChange={(e) => setPreuCompra(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base"
+              disabled={mutacio.isPending}
+            />
+          </div>
 
           {mutacio.isError && (
             <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-md px-3 py-2">
