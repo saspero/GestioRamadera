@@ -6,25 +6,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LlistaLots } from '@/components/lots/LlistaLots'
 import { ModalNouLot } from '@/components/lots/ModalNouLot'
 import { ModalEditarLot } from '@/components/lots/ModalEditarLot'
-import { ModalMoureAnimals } from '@/components/lots/ModalMoureAnimals'
 import { useSessio } from '@/lib/session/SessioContext'
 import { queryKeys } from '@/lib/query/queryKeys'
 import { toastExit, toastError } from '@/lib/toast/toastHelpers'
 import type { LotResum } from '@/types/lots'
 
 /**
- * Pàgina de gestió de Lots: llistat amb detall expandible d'animals
- * i moviment d'animals entre lots.
+ * Pàgina de gestió de Lots: llistat amb detall expandible d'animals.
+ * Per moure'n un, enllaça a Moviment Animals.
  *
- * @returns Pàgina amb llista de lots, creació de lots nous, i modal
- * de moviment d'animals
+ * @returns Pàgina amb llista de lots, creació i edició
  *
- * @remarks MIGRACIÓ REACT QUERY: el llistat es carrega amb useQuery
- * (queryKeys.lots.llistat). ModalNouLot i ModalMoureAnimals ja fan
- * la seva pròpia useMutation amb invalidació de
- * queryKeys.lots.all/animals.all — aquesta pàgina no necessita
- * gestionar la recàrrega manualment (per això `onCreat`/`onMogut`
- * ara només tanquen el modal corresponent).
  * @remarks Control d'accés: lectura oberta als 3 rols; creació de
  * lots i moviment d'animals restringits a Admin i Veterinari
  * (docs/14_modul_lots.md). Aquesta comprovació és només visual.
@@ -41,7 +33,6 @@ export default function LotsPage() {
 
   const [modalNouLotObert, setModalNouLotObert] = useState(false)
   const [lotEditar, setLotEditar] = useState<LotResum | null>(null)
-  const [moviment, setMoviment] = useState<{ animalId: number; lotOrigenId: number } | null>(null)
 
   const mutacioEliminarLot = useMutation({
     mutationFn: async (id: number) => {
@@ -86,7 +77,6 @@ export default function LotsPage() {
         <LlistaLots
           lots={lots}
           potEditar={potEditar}
-          onMoureAnimal={(animalId, lotOrigenId) => setMoviment({ animalId, lotOrigenId })}
           onEditarLot={(lot) => setLotEditar(lot)}
           onEliminarLot={handleEliminarLot}
         />
@@ -104,15 +94,6 @@ export default function LotsPage() {
           lot={lotEditar}
           onTancar={() => setLotEditar(null)}
           onDesat={() => setLotEditar(null)}
-        />
-      )}
-
-      {moviment && (
-        <ModalMoureAnimals
-          animalIds={[moviment.animalId]}
-          lotOrigenId={moviment.lotOrigenId}
-          onTancar={() => setMoviment(null)}
-          onMogut={() => setMoviment(null)}
         />
       )}
     </div>

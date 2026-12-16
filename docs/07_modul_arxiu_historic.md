@@ -13,9 +13,10 @@ El Mòdul d'Arxiu i Històric centralitza la consulta de tots els animals que ha
 **Principi fonamental:** Cap animal s'esborra mai de la base de dades. La baixa es marca amb `estat_actiu = FALSE` i el registre de baixa es guarda a la taula `baixes`. Això garanteix la traçabilitat completa i el compliment legal.
 
 **Rols amb accés:**
-- **Admin** — Accés total (consulta i registre de baixes)
-- **Veterinari** — Només lectura (consulta de l'històric)
+- **Admin i Veterinari** — Consulta de l'històric
 - **Treballador** — Sense accés
+
+Les sortides **es registren a Moviment Animals → Sortides** (`docs/16_modul_moviment_animals.md`, secció 4); aquí es documenten els camps i es consulten un cop fetes.
 
 ---
 
@@ -75,7 +76,7 @@ Aquest valor es presenta a la fitxa de l'animal i als informes de rendiment per 
 Abans de permetre el registre de la venda, el sistema ha de verificar:
 
 1. **Bloqueig per supressió:** Si l'animal té un tractament actiu amb `data_alliberament > CURRENT_DATE`, el sistema **bloqueja la venda** i mostra el missatge: *"L'animal [crotal] no pot ser venut fins al [data_alliberament] per període de supressió del tractament [medicament]."*
-2. **Estat actiu:** L'animal ha d'estar en `estat_actiu = TRUE`.
+2. **Estat actiu:** L'animal ha d'estar en `estat_actiu = TRUE`. Es comprova en la mateixa sentència que crea la baixa, per a tots els tipus de sortida (409 si ja havia sortit).
 
 ### 3.4. Accions en Confirmar la Venda
 
@@ -89,7 +90,7 @@ Abans de permetre el registre de la venda, el sistema ha de verificar:
 
 ### 3.5. Baixa Massiva (Venda a Escorxador)
 
-**Afegit agost 2026.** Des de la pantalla d'Animals actius (no des de l'Arxiu), l'usuari pot seleccionar diversos animals amb checkbox i donar-los de baixa alhora amb el motiu Venda — pensat per a la venda d'un lot sencer a l'escorxador el mateix dia.
+Totes les vendes, d'un o més animals, es registren a Moviment Animals → Sortides → Venda. Pensat per a la venda d'un lot sencer a l'escorxador el mateix dia.
 
 - **Camps compartits per a tot el lot venut:** `data_baixa`, `preu_kg`, `cost_transport`, `comprador_escorxador` (mateixa semàntica que a la venda individual, secció 3.1).
 - **Camps propis de cada animal:** `pes_viu_kg` (obligatori) i `pes_canal_kg` (opcional) — cada animal es pesa per separat.

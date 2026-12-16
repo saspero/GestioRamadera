@@ -47,7 +47,7 @@ export function TaulaArxiu({ animals, carregant, onObrirFitxa }: TaulaArxiuProps
             <th className="px-4 py-2 font-medium">DIB</th>
             <th className="px-4 py-2 font-medium">Raça</th>
             <th className="px-4 py-2 font-medium">Data naixement</th>
-            <th className="px-4 py-2 font-medium">Data baixa</th>
+            <th className="px-4 py-2 font-medium">Data de sortida</th>
             <th className="px-4 py-2 font-medium">Motiu</th>
             <th className="px-4 py-2 font-medium">Lot (últim)</th>
           </tr>

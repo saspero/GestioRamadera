@@ -5,7 +5,7 @@ import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { filaAltaMassivaSchema, type FilaAltaMassiva } from '@/lib/validators/animals'
-import { queryKeys } from '@/lib/query/queryKeys'
+import { invalidarAnimals } from '@/lib/query/invalidarAnimals'
 import { toastExit, toastError } from '@/lib/toast/toastHelpers'
 
 /**
@@ -147,8 +147,7 @@ export function useAltaMassiva() {
       return json as { nombreCreats: number }
     },
     onSuccess: (resultat) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.animals.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.lots.all })
+      invalidarAnimals(queryClient)
       toastExit(`${resultat.nombreCreats} animals importats correctament`)
       setErrorGeneral(null)
     },

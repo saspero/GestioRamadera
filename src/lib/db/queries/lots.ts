@@ -48,10 +48,10 @@ export async function getLotsAmbRecompte(ctx: TenantContext): Promise<LotResum[]
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @param lotId - Id del lot
- * @returns Array d'animals del lot, amb raça, cort i cobert (zona) actuals
+ * @returns Array d'animals del lot, amb raça, cort i nau (zona) actuals
  *
  * @remarks nomZona afegit (agost 2026, Bloc 4) perquè la pantalla de
- * Lots pugui filtrar i mostrar el "Cobert" de cada animal, igual que
+ * Lots pugui filtrar i mostrar la "Nau" de cada animal, igual que
  * ja fa la pantalla d'Animals.
  * @remarks Control d'accés: lectura oberta als 3 rols.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.

@@ -22,7 +22,7 @@ type ModalProps = {
   peu?: React.ReactNode
   /**
    * z-index elevat per a modals oberts sobre un altre modal (per
-   * exemple, ModalBaixa obert des de dins de FitxaAnimalModal).
+   * exemple, ModalAplicarTractament obert des de dins de FitxaAnimalModal).
    * @default false
    */
   sobreposat?: boolean

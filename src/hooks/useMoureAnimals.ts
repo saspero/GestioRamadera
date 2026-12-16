@@ -1,23 +1,16 @@
 'use client'
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { queryKeys } from '@/lib/query/queryKeys'
+import { invalidarAnimals } from '@/lib/query/invalidarAnimals'
 import { toastExit, toastError } from '@/lib/toast/toastHelpers'
 import type { MoureAnimalsInput } from '@/types/lots'
 
 /**
  * Hook que gestiona l'enviament d'una petició de moviment d'animals
- * entre lots. Compartit entre la pantalla de Lots (moure des del
- * detall d'un lot) i la pantalla d'Animals (selecció múltiple a la
- * taula).
+ * entre lots, naus o corts des de Moviment Animals ("En grup").
  *
  * @returns Estat de la mutació i la funció per confirmar el moviment
  *
- * @remarks MIGRACIÓ REACT QUERY: useMutation en comptes d'estat
- * manual. Invalida queryKeys.animals.all (canvien de lot/cort) i
- * queryKeys.lots.all (canvia el recompte d'ambdós lots implicats)
- * en tenir èxit — les pàgines de Lots i Animals es refresquen soles,
- * sense necessitat que cap component pare cridi res explícitament.
  * @remarks Control d'accés: aquest hook no fa cap comprovació de rol.
  * L'endpoint POST /api/lots/moure torna a validar el rol igualment.
  */
@@ -36,8 +29,7 @@ export function useMoureAnimals() {
       return json as { nombreMoguts: number }
     },
     onSuccess: (resultat) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.animals.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.lots.all })
+      invalidarAnimals(queryClient)
       toastExit(
         resultat.nombreMoguts === 1
           ? '1 animal mogut correctament'

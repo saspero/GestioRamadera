@@ -33,7 +33,7 @@ type ModalAplicarTractamentProps = {
  * @remarks MIGRACIÓ REACT QUERY: medicaments (queryKeys.sanitari.medicaments,
  * compartit amb la pestanya d'inventari de la pàgina de Sanitari) i
  * lots (queryKeys.lots.llistat, compartit amb la pàgina de Lots i
- * ModalMoureAnimals) via useQuery. La confirmació és una useMutation
+ * MoureEnGrup) via useQuery. La confirmació és una useMutation
  * que invalida queryKeys.sanitari.tractaments,
  * queryKeys.sanitari.medicaments (l'estoc es descompta) i
  * queryKeys.animals.all (l'animal entra en bloqueig per supressió,

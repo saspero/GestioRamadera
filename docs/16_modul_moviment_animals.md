@@ -1,132 +1,108 @@
 # 16 — Mòdul Moviment Animals
 
-> **Versió:** 1.0.0
-> **Última actualització:** Agost 2026
-> **Origen:** Petició directa de l'usuari — "hem de poder moure els animals d'una manera àgil, sobretot quan estem a peu de granja".
-
----
-
-## 0. Origen i Decisió de Disseny
-
-### 0.1. Per què no reutilitzar `ModalMoureAnimals` (mòdul Lots)?
-
-El mòdul Lots ja té un flux de moviment (`docs/14_modul_lots.md`, secció 2 — "Moviment d'Animals entre Lots"): selecció múltiple d'animals des d'una taula, un modal amb desplegables de lot/nau/cort de destí, i confirmació. Pensat per a algú davant d'un ordinador gestionant diversos animals alhora.
-
-**Moviment Animals** cobreix un cas d'ús diferent i complementari: algú físicament a la granja, mòbil a la mà, mirant una cort concreta i afegint-hi animals un a un a mesura que els va identificant — sense haver de saber ni triar el lot (que no canvia mai en aquest flux), i sense haver de fer una selecció múltiple prèvia. Per això és una pantalla nova, no una variant del modal existent.
-
-### 0.2. Rols amb accés — decisió confirmada amb l'usuari
-
-Tot el que mou animals al mòdul Lots (`/api/lots/moure`) és exclusiu d'**Admin i Veterinari**. Per a Moviment Animals es va decidir obrir-ho també a **Treballador**, ja que és qui normalment és físicament a la granja fent aquesta feina. Per fer-ho sense ampliar els permisos del Treballador més enllà del necessari:
-
-- Endpoint **nou i dedicat** (`POST /api/animals/moviment`), no una ampliació del rol gate de `/api/lots/moure`.
-- El seu schema de validació **no accepta `lotDestiId` en cap cas** — només `cortDestiId` o `zonaDestiId` (excloents). Un Treballador mai pot canviar el lot d'un animal des d'aquesta pantalla, només la seva cort/nau física.
+> **Versió:** 2.0.0
+> **Última actualització:** Desembre 2026
 
 ---
 
 ## 1. Descripció General
 
-Flux de 3 passos, mòbil-first, per moure animals entre corts (o directament a una nau, sense cort concreta) de manera ràpida i repetitiva:
+És **l'únic lloc** on els animals entren a la granja, canvien de lloc o en marxen. Té tres pestanyes:
 
-1. **Triar la nau** — botons grans amb el nombre d'animals i de corts de cadascuna.
-2. **Triar la cort** — botons amb el codi de la cort i el seu nombre d'animals actual (útil també només per consultar qui hi ha, sense moure ningú).
-3. **Omplir la cort** — cercador de DIB (filtrat al client, sense debounce ni petició de xarxa per tecla) que, en seleccionar un animal, el mou a l'instant a la cort/nau triada.
+| Pestanya | Què s'hi fa | Rols |
+|---|---|---|
+| **Altes** | Alta individual (Admin, Veterinari) i alta massiva des d'un Excel (només Admin) | Admin, Veterinari |
+| **Moviments** | Un a un (a peu de cort) o en grup | Un a un: tots 3 rols. En grup: Admin, Veterinari |
+| **Sortides** | Venda, Abarrar o Mort | Admin, Veterinari |
 
-**Rols amb accés:** Admin, Veterinari i Treballador (secció 0.2) — únic mòdul de moviment d'animals obert als 3 rols.
+### 1.1. Per què un sol lloc (desembre 2026)
 
----
+Abans hi havia dues maneres de vendre, dues de registrar una mort, dues de moure i dues de donar d'alta, repartides entre Animals, Lots i aquesta pantalla, i amb noms diferents per al mateix ("Baixa"/"Mort", "Escorxador"/"Venda"). Ara:
 
-## 2. Flux Detallat
+- **Animals** i **Lots** són pantalles de consulta. Els seus botons ("Altes", "Moure", "Registrar sortida") porten aquí amb els animals **ja seleccionats**.
+- Els tipus de sortida tenen els mateixos noms a tot arreu, que són els de la BD (`motiu_baixa_enum`) i els de l'Arxiu: **Venda**, **Abarrar** i **Mort**.
+- El lloc físic es diu sempre **Nau** (abans, "Cobert" a Animals i Lots).
 
-```
-1. [Selecciona Nau]
-   Botons per a cada zona de tipus NAU_ANIMALS (totes les granges,
-   agrupades si el tenant en té més d'una), amb nombreAnimals i
-   nombre de corts.
-        │
-        ▼
-2. [Selecciona Cort]
-   Botons per a cada cort de la nau triada, amb el seu nombreAnimals
-   actual + una opció "Sense cort concreta" (assigna directament a
-   la nau, zona_id sense cort_id).
-        │
-        ▼
-3. [Omplir Cort]
-   Cercador de DIB → en triar un resultat:
-     · Si l'animal JA és a la cort/nau de destí → avís, no es mou
-       (docs, secció 2.1)
-     · Si no → POST /api/animals/moviment { animalId, cortDestiId | zonaDestiId }
-       Es mou a l'instant, apareix a "Afegits en aquesta sessió"
-       (amb botó "Desfer") i a la llista d'animals de la cort.
-   Botó "Cort següent" → torna al pas 2 (selecció manual, secció 2.2)
-   Enllaç "Canviar de nau" → torna al pas 1
-```
-
-### 2.1. Avís de duplicat — decisió confirmada amb l'usuari
-
-L'avís ("Aquest animal ja és en aquesta cort/nau") només es mostra quan l'animal cercat **ja és exactament al destí que s'està omplint** — no quan ve d'una cort diferent (aquest és el cas normal, es mou sense avisar). Evita moviments en fals i clics duplicats mentre es va escanejant DIB ràpidament, sense frenar el flux amb una confirmació a cada moviment normal.
-
-### 2.2. "Cort següent" — decisió confirmada amb l'usuari
-
-En acabar d'omplir una cort, el botó "Cort següent" **torna sempre al selector de corts** (pas 2, mateixa nau) perquè l'usuari triï manualment quina segueix — no es proposa automàticament cap cort concreta.
-
-### 2.3. Desfer
-
-Cada animal afegit durant la sessió actual es pot desfer: es captura la seva cort/nau d'origen just abans de moure'l, i "Desfer" simplement torna a cridar `POST /api/animals/moviment` amb el destí invertit. No hi ha cap endpoint especial ni historial persistent de desfer — un cop es surt de la pantalla, la sessió es perd (el moviment en si, evidentment, queda igualment registrat a `distribucio_animals` i a `public.audit_log`).
+Els enllaços es construeixen amb `enllacMovimentAnimals(tab, animalIds)` (`src/lib/navigation/movimentAnimals.ts`): `/moviment-animals?tab=sortides&animals=3,8`. Sense `tab` s'obre Moviments.
 
 ---
 
-## 3. Interfície
+## 2. Altes
 
-Els tres passos són components separats (`src/components/moviment-animals/`), orquestrats per un únic estat de màquina a la pàgina (`nau` → `cort` → `omplir`). Sense modals — tota la pantalla és el flux, pensada per interacció amb el dit en un mòbil, no amb ratolí.
-
-La llista d'animals que ja hi ha a la cort/nau seleccionada es mostra sempre al pas 3, es refresca automàticament després de cada moviment, i marca amb una etiqueta "nou" els afegits durant la sessió actual.
+Obre els formularis documentats a `docs/08_modul_llistat_actius.md`, seccions 4 (massiva) i 5 (individual).
 
 ---
 
-## 4. Endpoints API
+## 3. Moviments
+
+### 3.1. Un a un
+
+Pensat per a algú dret a la cort amb el mòbil a la mà. Obert també a **Treballador** perquè **mai canvia de lot** (decisió confirmada amb l'usuari): l'endpoint propi `POST /api/animals/moviment` no accepta `lotDestiId`.
+
+1. **Triar la nau** — botons amb el nombre d'animals i de corts.
+2. **Triar la cort** — o "Sense cort concreta", que assigna l'animal directament a la nau.
+3. **Omplir la cort** — es busca pel DIB i, en triar un animal, es mou a l'instant.
+
+Decisions confirmades amb l'usuari:
+- L'avís "Ja hi és" només surt si l'animal ja és exactament al destí, no quan ve d'una altra cort.
+- "Cort següent" torna sempre al selector de corts; no en proposa cap.
+- "Desfer" torna l'animal d'on venia. Només funciona durant la sessió; la traçabilitat real és a `distribucio_animals` i `audit_log`.
+
+### 3.2. En grup
+
+Es trien els animals (per lot, granja, nau o DIB, combinables) i el destí: un altre lot, una altra nau/cort, o totes dues coses. El que no es tria es manté. S'obre directament aquí quan s'arriba amb animals seleccionats. Endpoint: `POST /api/lots/moure` (`docs/14_modul_lots.md`, secció 2).
+
+---
+
+## 4. Sortides
+
+La selecció d'animals és la mateixa per als tres tipus i es conserva en canviar de tipus.
+
+| Tipus | Quants animals | Obligatori | Opcional |
+|---|---|---|---|
+| **Venda** | Un o més | Data, preu per kg, pes viu de cada animal | Pes canal, transport, comprador |
+| **Abarrar** (contracte de pes guanyat) | Un o més | Data | Pesos, llindar i preus, que es poden completar més tard |
+| **Mort** | Un a un | Data, causa, codi de recollida de cadàvers | — |
+
+- **Abarrar:** el pes d'entrada és el darrer pes registrat de l'animal, editable. Les sortides incompletes surten al final de la pestanya, agrupades per lot, per completar-les totes de cop.
+- **Mort:** si s'arriba amb diversos animals seleccionats, es tria quin és. Amb la causa "Altra" cal escriure quina.
+- **Bloquejos:** Venda i Abarrar es rebutgen (409) si algun animal està en supressió o té bloqueig de moviment. És tot o res per a tot el grup. Les morts no es bloquegen mai.
+- **Un animal només pot sortir una vegada:** la baixa es crea en la mateixa sentència SQL que el desactiva. Si algun animal del grup ja no és actiu, es rebutja (409) i no es canvia res.
+- **Data:** no pot ser anterior a l'entrada de l'animal al seu lot o cort actual (400).
+
+---
+
+## 5. Endpoints API
 
 | Endpoint | Mètode | Rol | Descripció |
 |---|---|---|---|
-| `/api/infraestructura` | GET | Admin, Veterinari, Treballador | Jerarquia Granja→Nau→Cort amb comptadors — font dels passos 1 i 2 (ja existent, `docs/13_modul_granja_corts.md`) |
-| `/api/animals` | GET | Admin, Veterinari, Treballador | Llistat complet d'animals actius — font del cercador de DIB i de la llista "animals a la cort" (ja existent, `docs/08_modul_llistat_actius.md`); filtrat al client, sense paràmetre de cort |
-| `/api/animals/moviment` | POST | **Admin, Veterinari, Treballador** | `{ animalId, cortDestiId? }` o `{ animalId, zonaDestiId? }` (excloents) — mou UN animal, mai canvia de lot |
+| `/api/animals/moviment` | POST | Tots | Mou un animal de cort o nau, mai de lot |
+| `/api/lots/moure` | POST | Admin, Veterinari | Mou un grup de lot, nau o cort |
+| `/api/animals/baixa-massiva` | POST | Admin, Veterinari | Venda d'un o més animals |
+| `/api/animals/abarrar-massiva` | POST | Admin, Veterinari | Abarrar un o més animals |
+| `/api/animals/[id]/baixa` | POST | Admin, Veterinari | Mort d'un animal |
+| `/api/animals/sortides-pendents` | GET | Admin, Veterinari | Abarrar pendents de completar |
+| `/api/animals/abarrar-completar-massiu` | PATCH | Admin, Veterinari | Completa pesos i preus d'Abarrar |
 
-`POST /api/animals/moviment` delega en `moureAnimalsDeLot` (`src/lib/db/queries/lots.ts`), la mateixa funció que fa servir `/api/lots/moure` — reutilitzada tal qual (ja accepta `lotDestiId` opcional des d'agost 2026), només amb un rol gate diferent i un schema que no permet `lotDestiId`.
-
----
-
-## 5. Fora d'Abast d'Aquesta Versió
-
-| Funcionalitat | Estat |
-|---|---|
-| Lectura de codi de barres / RFID per identificar l'animal | ❌ Pendent — només cerca per DIB escrit |
-| Moviment múltiple des d'aquesta pantalla (diversos animals alhora) | ❌ No previst — per això ja existeix `ModalMoureAnimals` al mòdul Lots |
-| Historial persistent de "desfer" entre sessions | ❌ No previst — la traçabilitat real viu a `distribucio_animals` i `audit_log` |
-| Canviar de lot des d'aquesta pantalla | ❌ Deliberadament fora d'abast (secció 0.2) |
+Les altes són a `docs/08_modul_llistat_actius.md`, secció 7.1.
 
 ---
 
-## 6. Taules de Base de Dades Implicades
-
-| Taula | Operació |
-|---|---|
-| `distribucio_animals` | Tanca la distribució vigent i n'obre una de nova (mateixa lògica que `moureAnimalsDeLot`) |
-| `zones_infraestructura`, `corts` | Lectura per als passos 1 i 2 (naus i corts amb comptadors) |
-| `animals` | Lectura per al cercador de DIB i la llista d'animals per cort |
-| `public.audit_log` | Registre de cada moviment (`accio: 'MOVIMENT_ANIMAL_CORT'`) |
-
----
-
-## 7. Fitxers del Projecte
+## 6. Fitxers del Projecte
 
 | Fitxer | Responsabilitat |
 |---|---|
-| `src/app/(app)/moviment-animals/page.tsx` | Pàgina — estat del pas actual (nau/cort/omplir) |
-| `src/components/moviment-animals/SelectorNau.tsx` | Pas 1 |
-| `src/components/moviment-animals/SelectorCort.tsx` | Pas 2 |
-| `src/components/moviment-animals/OmplirCort.tsx` | Pas 3 — cerca, moviment, sessió, desfer |
-| `src/types/moviment.ts` | Tipus `DestiMoviment`, compartit pels tres components |
-| `src/app/api/animals/moviment/route.ts` | Endpoint POST, obert als 3 rols |
-| `src/lib/validators/animals.ts` | `moureCortAnimalSchema` (sense `lotDestiId`) |
-| `src/lib/db/queries/lots.ts` | `moureAnimalsDeLot` — reutilitzada, sense canvis |
-| `src/lib/navigation/menuItems.ts` | Entrada de menú "Moviment Animals" |
+| `src/app/(app)/moviment-animals/page.tsx` | Pestanyes i lectura de la URL |
+| `src/components/moviment-animals/AltesTab.tsx` | Accés a les altes individual i massiva |
+| `src/components/moviment-animals/MovimentsTab.tsx` | Un a un (`SelectorNau`, `SelectorCort`, `OmplirCort`) o `MoureEnGrup` |
+| `src/components/moviment-animals/SortidesTab.tsx` | `FormVenda`, `FormAbarrar`, `FormMort` i `SortidesAbarrarPendents` |
+| `src/components/moviment-animals/SelectorAnimals.tsx`, `src/hooks/useSeleccioAnimals.ts` | Selecció d'animals compartida |
+| `src/lib/query/invalidarAnimals.ts` | Refresca llistats, lots, comptadors i arxiu després de qualsevol canvi |
+| `src/lib/api/sortides.ts` | Respostes d'error comunes als endpoints de sortida |
+| `src/lib/db/queries/baixes.ts` | SQL de les sortides |
+
+---
+
+## 7. Fora d'Abast
+
+Lectura de codi de barres o RFID: només es busca pel DIB escrit.

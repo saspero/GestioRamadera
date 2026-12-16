@@ -62,12 +62,10 @@ export type MenuItem = {
  * infraestructura física vs. agrupació d'animals). Visibles pels 3
  * rols (Treballador només amb permisos de lectura — la comprovació
  * de qui pot crear/editar es fa a cada endpoint, no aquí).
- * @remarks "Moviment Animals" (agost 2026, docs/16_modul_moviment_animals.md)
- * és, a diferència de "Lots — Moure animals entre lots" (Admin/
- * Veterinari únicament), obert també a Treballador — decisió
- * confirmada amb l'usuari: és una pantalla d'ús ràpid a peu de
- * granja que MAI canvia de lot, només de cort/nau, així que se li
- * pot obrir sense donar-li accés a la resta del mòdul Lots.
+ * @remarks "Moviment Animals" (docs/16_modul_moviment_animals.md) és
+ * l'únic lloc on es fan altes, moviments i sortides. Obert també a
+ * Treballador (decisió confirmada amb l'usuari), que només hi veu els
+ * moviments "un a un": mai canvien de lot, només de cort/nau.
  */
 export const MENU_ITEMS: MenuItem[] = [
   {

@@ -1,16 +1,16 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { ArrowRightLeft, ArrowUp, ArrowDown, ArrowUpDown, Ban } from 'lucide-react'
+import { ArrowRightLeft, ArrowUp, ArrowDown, ArrowUpDown, LogOut } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
 import { CercadorRapid } from '@/components/shared/CercadorRapid'
 import { IndicadorSupressio } from '@/components/shared/IndicadorSupressio'
-import { ModalMoureAnimals } from '@/components/lots/ModalMoureAnimals'
 import { FiltresAnimalsSelector, type ValorsFiltre } from '@/components/animals/FiltresAnimalsSelector'
 import { FitxaAnimalModal } from '@/components/animals/FitxaAnimalModal'
-import { ModalBaixaMassiva } from '@/components/animals/ModalBaixaMassiva'
 import { PaginacioControls } from '@/components/ui/PaginacioControls'
+import { enllacMovimentAnimals } from '@/lib/navigation/movimentAnimals'
 import { queryKeys } from '@/lib/query/queryKeys'
 import type { AnimalActiu } from '@/types/db'
 
@@ -20,23 +20,19 @@ type ColumnaOrdenable = 'dib' | 'nomRaca' | 'nomZona' | 'nomLot' | 'enTractament
 type DireccioOrdre = 'asc' | 'desc'
 
 type TaulaAnimalsProps = {
-  /** Si false (rol Treballador), s'amaguen la selecció múltiple, les accions de moure i baixa massiva, i el botó de baixa a la fitxa. */
-  potMoure: boolean
-  /** Callback cridat després d'un moviment o una baixa (individual o massiva) amb èxit. No cal per refrescar el llistat (les mutacions ja invaliden queryKeys.animals.all), es manté per si el pare vol reaccionar-hi. */
-  onAnimalsMoguts: () => void
+  /** Si false (rol Treballador), s'amaguen la selecció múltiple i els enllaços a moure i registrar sortides. */
+  potGestionar: boolean
   /** Valors de filtre a preseleccionar en muntar (ex. arribant des del Dashboard amb ?filtre=supressio). */
   filtreInicial?: Partial<ValorsFiltre>
 }
 
 /**
  * Taula del llistat d'animals actius amb cercador, filtres en
- * cascada (Granja/Cobert/Cort/Lot), ordenació de columnes, paginació,
- * selecció múltiple per moure a un lot o donar de baixa en massa
- * (venda a escorxador), i obertura de la fitxa completa en clicar
- * una fila.
+ * cascada (Granja/Nau/Cort/Lot), ordenació de columnes, paginació,
+ * selecció múltiple per anar a moure els animals o registrar-ne la
+ * sortida a Moviment Animals, i obertura de la fitxa en clicar una fila.
  *
- * @param props.potMoure - Si true, mostra checkboxes, "Moure a lot", "Donar de baixa" i el botó de baixa a la fitxa
- * @param props.onAnimalsMoguts - Callback per si el pare vol reaccionar a un moviment/baixa
+ * @param props.potGestionar - Si true, mostra la selecció múltiple i els enllaços a moure i registrar sortides
  * @returns Taula responsive amb cercador, filtres, ordenació, paginació real i fitxa d'animal
  *
  * @remarks PAGINACIÓ REAL (agost 2026, FIX): abans es carregava TOT
@@ -48,25 +44,17 @@ type TaulaAnimalsProps = {
  * vegeu src/lib/db/queries/animals.ts:getAnimalsActiusPaginat) —
  * aquest component és autònom, fa la seva pròpia petició i ja no rep
  * `animals`/`carregant` per props.
- * @remarks Selecció múltiple entre pàgines: com que cada pàgina és
- * ara una petició diferent (no un tall en memòria d'un array
- * complet), `seleccionats` guarda un Map id→dib (no només els ids) —
- * així un animal seleccionat a la pàgina 1 segueix disponible per a
- * "Donar de baixa" encara que l'usuari hagi navegat a la pàgina 2 i
- * els seus dades ja no estiguin carregades en memòria.
+ * @remarks Selecció múltiple entre pàgines: `seleccionats` guarda els
+ * ids, així es conserva en canviar de pàgina.
  * "Seleccionar tots" només afecta els animals de la pàgina actual.
  * @remarks Control d'accés: el llistat és visible per als 3 rols.
- * La selecció múltiple, el moviment de lot, la baixa massiva i el
- * botó de baixa a la fitxa només per a Admin i Veterinari —
- * comprovació només visual, els endpoints corresponents tornen a
- * validar el rol.
+ * La selecció múltiple i els enllaços a Moviment Animals, només per a
+ * Admin i Veterinari — comprovació només visual.
  * @remarks Multitenancy: no toca la BD directament; delega a
  * GET /api/animals, aïllat via queryTenant/search_path al backend.
  */
-export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: TaulaAnimalsProps) {
-  const [seleccionats, setSeleccionats] = useState<Map<number, string>>(new Map())
-  const [modalMoureObert, setModalMoureObert] = useState(false)
-  const [modalBaixaMassivaObert, setModalBaixaMassivaObert] = useState(false)
+export function TaulaAnimals({ potGestionar, filtreInicial }: TaulaAnimalsProps) {
+  const [seleccionats, setSeleccionats] = useState<Set<number>>(new Set())
   const [cerca, setCerca] = useState('')
   const [cercaDebounced, setCercaDebounced] = useState('')
   const [filtres, setFiltres] = useState<ValorsFiltre>({
@@ -147,8 +135,8 @@ export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: Taula
 
   function toggleSeleccio(animal: AnimalActiu) {
     setSeleccionats((prev) => {
-      const nou = new Map(prev)
-      nou.has(animal.id) ? nou.delete(animal.id) : nou.set(animal.id, animal.dib)
+      const nou = new Set(prev)
+      nou.has(animal.id) ? nou.delete(animal.id) : nou.add(animal.id)
       return nou
     })
   }
@@ -156,30 +144,18 @@ export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: Taula
   function toggleSeleccioTots() {
     setSeleccionats((prev) => {
       const totsMarcats = animalsPagina.every((a) => prev.has(a.id))
-      const nou = new Map(prev)
+      const nou = new Set(prev)
       for (const a of animalsPagina) {
-        totsMarcats ? nou.delete(a.id) : nou.set(a.id, a.dib)
+        totsMarcats ? nou.delete(a.id) : nou.add(a.id)
       }
       return nou
     })
   }
 
-  function handleMogut() {
-    setSeleccionats(new Map())
-    setModalMoureObert(false)
-    onAnimalsMoguts()
-  }
-
-  function handleBaixaMassivaConfirmada() {
-    setSeleccionats(new Map())
-    setModalBaixaMassivaObert(false)
-    onAnimalsMoguts()
-  }
-
   const capçaleres: { key: ColumnaOrdenable; label: string; alinea?: 'right' }[] = [
     { key: 'dib', label: 'DIB' },
     { key: 'nomRaca', label: 'Raça' },
-    { key: 'nomZona', label: 'Cobert' },
+    { key: 'nomZona', label: 'Nau' },
     { key: 'nomLot', label: 'Lot / Cort' },
     { key: 'enTractament', label: 'Tractament' },
     { key: 'edatDies', label: 'Edat (dies)', alinea: 'right' },
@@ -199,24 +175,24 @@ export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: Taula
               placeholder="Cercar per DIB..."
             />
           </div>
-          {potMoure && seleccionats.size > 0 && (
+          {potGestionar && seleccionats.size > 0 && (
             <>
-              <button
-                onClick={() => setModalMoureObert(true)}
+              <Link
+                href={enllacMovimentAnimals('moviments', Array.from(seleccionats))}
                 className="flex items-center gap-2 px-3 py-2 text-sm bg-primary-600 hover:bg-primary-700
                            text-white font-medium rounded-lg min-h-[40px]"
               >
                 <ArrowRightLeft size={16} aria-hidden="true" />
-                Moure {seleccionats.size === 1 ? '1 animal' : `${seleccionats.size} animals`} a un lot
-              </button>
-              <button
-                onClick={() => setModalBaixaMassivaObert(true)}
-                className="flex items-center gap-2 px-3 py-2 text-sm bg-red-600 hover:bg-red-700
-                           text-white font-medium rounded-lg min-h-[40px]"
+                Moure ({seleccionats.size})
+              </Link>
+              <Link
+                href={enllacMovimentAnimals('sortides', Array.from(seleccionats))}
+                className="flex items-center gap-2 px-3 py-2 text-sm bg-white border border-gray-300
+                           hover:bg-gray-50 text-gray-700 font-medium rounded-lg min-h-[40px]"
               >
-                <Ban size={16} aria-hidden="true" />
-                Donar de baixa {seleccionats.size === 1 ? '1 animal' : `${seleccionats.size} animals`}
-              </button>
+                <LogOut size={16} aria-hidden="true" />
+                Registrar sortida ({seleccionats.size})
+              </Link>
             </>
           )}
         </div>
@@ -227,7 +203,7 @@ export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: Taula
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-gray-500 border-b border-gray-100 bg-gray-50">
-              {potMoure && (
+              {potGestionar && (
                 <th className="px-4 py-2 w-8">
                   <input
                     type="checkbox"
@@ -254,13 +230,13 @@ export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: Taula
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={potMoure ? 8 : 7} className="px-4 py-6 text-center text-gray-500">
+                <td colSpan={potGestionar ? 8 : 7} className="px-4 py-6 text-center text-gray-500">
                   Carregant...
                 </td>
               </tr>
             ) : animalsPagina.length === 0 ? (
               <tr>
-                <td colSpan={potMoure ? 8 : 7} className="px-4 py-6 text-center text-gray-500">
+                <td colSpan={potGestionar ? 8 : 7} className="px-4 py-6 text-center text-gray-500">
                   {cerca ? 'Cap animal coincideix amb la cerca.' : 'No hi ha animals actius.'}
                 </td>
               </tr>
@@ -271,7 +247,7 @@ export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: Taula
                   className="border-b border-gray-50 last:border-0 hover:bg-gray-50 cursor-pointer"
                   onClick={() => setAnimalObertId(animal.id)}
                 >
-                  {potMoure && (
+                  {potGestionar && (
                     <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
@@ -320,28 +296,11 @@ export function TaulaAnimals({ potMoure, onAnimalsMoguts, filtreInicial }: Taula
         onSeguent={() => setPagina((p) => Math.min(totalPagines, p + 1))}
       />
 
-      {modalMoureObert && (
-        <ModalMoureAnimals
-          animalIds={Array.from(seleccionats.keys())}
-          onTancar={() => setModalMoureObert(false)}
-          onMogut={handleMogut}
-        />
-      )}
-
-      {modalBaixaMassivaObert && (
-        <ModalBaixaMassiva
-          animals={Array.from(seleccionats, ([id, dib]) => ({ id, dib }))}
-          onTancar={() => setModalBaixaMassivaObert(false)}
-          onConfirmada={handleBaixaMassivaConfirmada}
-        />
-      )}
-
       {animalObertId !== null && (
         <FitxaAnimalModal
           animalId={animalObertId}
-          potDonarBaixa={potMoure}
+          potGestionar={potGestionar}
           onTancar={() => setAnimalObertId(null)}
-          onBaixaRegistrada={onAnimalsMoguts}
         />
       )}
     </div>

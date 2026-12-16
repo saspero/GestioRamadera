@@ -32,18 +32,16 @@
 |---------------|-------|-----------|------------|
 | **Dashboard** | ✅ | 📖 | 📖 (limitat) |
 | **Animals — Llistat actius** | ✅ | 📖 | ✏️ (pes, llet, estat salut) |
-| **Animals — Alta individual** | ✅ | ✅ | ❌ |
-| **Animals — Alta massiva CSV** | ✅ | ❌ | ❌ |
-| **Animals — Baixa (venda/mort)** | ✅ | ✅ | ❌ |
-| **Animals — Selecció múltiple / Moure a lot** | ✅ | ✅ | ❌ |
 | **Animals — Fitxa de detall (consulta)** | ✅ | ✅ | 📖 |
-| **Animals — Donar de baixa des de la fitxa** | ✅ | ✅ | ❌ |
 | **Granja/Corts — Consulta** | ✅ | ✅ | 📖 |
 | **Granja/Corts — Crear/editar granges, zones i corts** | ✅ | ✅ | ❌ |
 | **Lots — Consulta i detall d'animals** | ✅ | ✅ | 📖 |
 | **Lots — Crear lots** | ✅ | ✅ | ❌ |
-| **Lots — Moure animals entre lots** | ✅ | ✅ | ❌ |
-| **Moviment Animals — Moure entre corts/naus (mai de lot)** | ✅ | ✅ | ✅ |
+| **Moviment Animals — Alta individual** | ✅ | ✅ | ❌ |
+| **Moviment Animals — Alta massiva (Excel)** | ✅ | ❌ | ❌ |
+| **Moviment Animals — Moure un a un entre corts/naus (mai de lot)** | ✅ | ✅ | ✅ |
+| **Moviment Animals — Moure en grup (també de lot)** | ✅ | ✅ | ❌ |
+| **Moviment Animals — Sortides (Venda, Abarrar, Mort)** | ✅ | ✅ | ❌ |
 | **Mòdul Sanitari — Consulta (inventari i tractaments)** | ✅ | ✅ | 📖 |
 | **Mòdul Sanitari — Gestió (alta medicament, aplicar tractament)** | ✅ | ✅ | ❌ |
 | **Mòdul Sanitari — Càrrega CSV fàrmacs** | ✅ | ✅ | ❌ |

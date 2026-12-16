@@ -65,6 +65,7 @@ export const queryKeys = {
     entradesPendents: ['logistica', 'entrades-pendents'] as const,
   },
   arxiu: {
+    all: ['arxiu'] as const,
     llistat: (cerca: string, motiu: string, dataDes: string, dataFins: string) =>
       ['arxiu', 'llistat', cerca, motiu, dataDes, dataFins] as const,
     fitxa: (id: number) => ['arxiu', 'fitxa', id] as const,

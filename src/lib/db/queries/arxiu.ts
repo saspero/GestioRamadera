@@ -139,10 +139,11 @@ export async function getFitxaArxiu(
       dataAlliberament: string | null
     }>(
       ctx,
-      `SELECT t.id, m.nom_medicament AS "nomMedicament",
+      `SELECT t.id, mc.nom_medicament AS "nomMedicament",
               t.data_inici AS "dataInici", t.data_alliberament AS "dataAlliberament"
        FROM tractaments t
        JOIN medicaments m ON m.id = t.medicament_id
+       JOIN medicaments_cataleg mc ON mc.id = m.medicament_cataleg_id
        WHERE t.animal_id = $1
        ORDER BY t.data_inici DESC`,
       [animalId]

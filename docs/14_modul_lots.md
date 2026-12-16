@@ -26,20 +26,13 @@ Cada càrrega de detall és una crida independent (`GET /api/lots/[id]/animals`)
 
 ## 2. Moviment d'Animals entre Lots
 
-### 2.1. Dues vies d'accés (component compartit)
+### 2.1. On es fa [CANVIAT — desembre 2026]
 
-El moviment d'animals a un altre lot es pot fer des de **dos llocs diferents**, tots dos utilitzant el mateix component `ModalMoureAnimals` i el mateix endpoint:
+A **Moviment Animals → Moviments → En grup** (`docs/16_modul_moviment_animals.md`, secció 3.2). El botó "Moure" d'un animal, al detall d'un lot, hi porta amb l'animal ja seleccionat; igual que "Moure" des d'Animals.
 
-| Via | Selecció d'animals |
-|---|---|
-| **Des de Lots** | Un únic animal, des del detall expandit d'un lot (botó "Moure" a la fila de l'animal) |
-| **Des d'Animals** | Un o més animals, mitjançant checkboxes a la taula del llistat general (botó "Moure X animals a un lot") |
+### 2.2. Nau i cort de destí opcionals
 
-### 2.2. Cort de destí opcional
-
-En moure animals, la **cort es pot mantenir o canviar**:
-- Per defecte, cada animal mogut **manté la seva cort actual**.
-- Si es marca "Canviar també la cort de destí", tots els animals seleccionats es mouen a la mateixa cort nova.
+Per defecte, cada animal mogut **manté la seva nau i cort**. Si es tria una nau (i, opcionalment, una cort), tots els animals seleccionats hi van.
 
 ### 2.3. Flux tècnic del moviment
 
@@ -138,11 +131,9 @@ El cost per animal introduït aquí alimenta el "cost d'adquisició" del mòdul 
 | `src/app/api/lots/[id]/route.ts` | PATCH (editar lot), DELETE (eliminar lot) |
 | `src/app/api/lots/[id]/animals/route.ts` | GET (animals d'un lot) |
 | `src/app/api/lots/moure/route.ts` | POST (moviment, endpoint compartit) |
-| `src/hooks/useMoureAnimals.ts` | Hook compartit per l'enviament del moviment |
+| `src/hooks/useMoureAnimals.ts` | Hook per l'enviament del moviment |
 | `src/components/lots/LlistaLots.tsx` | Llista amb detall expandible |
 | `src/components/lots/ModalNouLot.tsx` | Modal de creació de lot |
 | `src/components/lots/ModalEditarLot.tsx` | Modal d'edició de lot (nom, pes mitjà, cost per animal) |
-| `src/components/lots/ModalMoureAnimals.tsx` | Modal compartit de moviment (Lots + Animals) |
+| `src/components/moviment-animals/MoureEnGrup.tsx` | Formulari de moviment en grup |
 | `src/app/(app)/lots/page.tsx` | Pàgina principal del mòdul Lots |
-| `src/components/animals/TaulaAnimals.tsx` | **Ampliat**: checkboxes + acció "Moure a lot" |
-| `src/app/(app)/animals/page.tsx` | **Ampliat**: passa `potMoure`/`onAnimalsMoguts` a TaulaAnimals |

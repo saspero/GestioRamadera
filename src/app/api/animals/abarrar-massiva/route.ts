@@ -2,11 +2,8 @@ import { NextResponse } from 'next/server'
 import { extreureIp } from '@/lib/http/ip'
 import { auditLog } from '@/lib/db/client'
 import { withTenantContext } from '@/lib/api/withTenantContext'
-import {
-  comprovarBloquejosComercials,
-  comprovarBloquejosMoviment,
-  registrarAbarrarMassiva,
-} from '@/lib/db/queries/baixes'
+import { respostaErrorSortida, respostaJaHaSortit, respostaSiBloquejats } from '@/lib/api/sortides'
+import { registrarAbarrarMassiva } from '@/lib/db/queries/baixes'
 import { registrarAbarrarMassivaSchema } from '@/lib/validators/baixes'
 
 /**
@@ -25,9 +22,8 @@ import { registrarAbarrarMassivaSchema } from '@/lib/validators/baixes'
  * bloqueig comercial o de moviment actiu, es rebutja tot el grup amb
  * 409 — mateix criteri que baixa-massiva (transacció única, sense
  * estats intermedis).
- * @remarks Multitenancy: delega a comprovarBloquejosComercials,
- * comprovarBloquejosMoviment i registrarAbarrarMassiva
- * (src/lib/db/queries/baixes.ts), aïllades via queryTenant/search_path.
+ * @remarks Multitenancy: delega a registrarAbarrarMassiva
+ * (src/lib/db/queries/baixes.ts), aïllada via queryTenant/search_path.
  */
 export const POST = withTenantContext({ rolsPermesos: ['Admin', 'Veterinari'] }, async (request, ctx) => {
   const body = await request.json()
@@ -39,33 +35,16 @@ export const POST = withTenantContext({ rolsPermesos: ['Admin', 'Veterinari'] },
     )
   }
 
-  const animalIds = parsed.data.animals.map((a) => a.animalId)
-  const bloquejatsComercial = await comprovarBloquejosComercials(ctx, animalIds)
-  if (bloquejatsComercial.length > 0) {
-    const llista = bloquejatsComercial
-      .map((b) => `${b.dib} (fins al ${b.dataAlliberament}, ${b.nomMedicament})`)
-      .join(', ')
-    return NextResponse.json(
-      {
-        error: `No es pot fer sortir cap animal del grup: ${bloquejatsComercial.length === 1 ? 'aquest animal té' : 'aquests animals tenen'} bloqueig comercial actiu per període de supressió: ${llista}.`,
-      },
-      { status: 409 }
-    )
-  }
-  const bloquejatsMoviment = await comprovarBloquejosMoviment(ctx, animalIds)
-  if (bloquejatsMoviment.length > 0) {
-    const llista = bloquejatsMoviment
-      .map((b) => `${b.dib} (fins al ${b.dataFiBloquejaMoviment}, ${b.nomMedicament})`)
-      .join(', ')
-    return NextResponse.json(
-      {
-        error: `No es pot fer sortir cap animal del grup: ${bloquejatsMoviment.length === 1 ? 'aquest animal té' : 'aquests animals tenen'} bloqueig de moviment actiu: ${llista}.`,
-      },
-      { status: 409 }
-    )
-  }
+  const bloquejats = await respostaSiBloquejats(ctx, parsed.data.animals.map((a) => a.animalId))
+  if (bloquejats) return bloquejats
 
-  const resultat = await registrarAbarrarMassiva(ctx, parsed.data)
+  let resultat: { nombreDonatsBaixa: number }
+  try {
+    resultat = await registrarAbarrarMassiva(ctx, parsed.data)
+  } catch (err) {
+    return respostaErrorSortida(err)
+  }
+  if (resultat.nombreDonatsBaixa === 0) return respostaJaHaSortit()
 
   await auditLog({
     tenantId: ctx.tenantId,

@@ -28,11 +28,11 @@ El disseny original (secció 5) reservava l'alta individual exclusivament a Admi
 | **Alta individual (secció 5)** | ✅ **Implementat** | Modal amb formulari; **Admin i Veterinari** (ampliació — veure 0.2) |
 | Selector de vista Per Cort / Per Lot (secció 2.2) | ❌ Pendent | Ara mateix només "Tots els actius" |
 | Edició ràpida de mètriques a la graella (secció 2.3-2.4) | ❌ Pendent | Pes/llet amb Intro/Tab, offline |
-| Selecció múltiple i accions massives (secció 3) | ❌ Pendent | Canviar lot, dividir lot, assignar cort |
+| Selecció múltiple (secció 3) | ✅ Implementat | "Moure" i "Registrar sortida" obren Moviment Animals amb els animals seleccionats |
 | Filtres en cascada Granja → Zona → Lot | ✅ Implementat | Desplegables independents, filtratge 100% al client sobre dades ja carregades |
 | Ordenació de columnes (DIB, raça, lot, estat salut, edat) | ✅ Implementat | Client-side, sense peticions addicionals al servidor |
 | Fitxa completa d'un animal (modal) | ✅ Implementat | Dades bàsiques, ubicació, historial de pesos, historial de tractaments |
-| Donar de baixa des de la fitxa (venda/mort) | ✅ Implementat | Reutilitza exactament els camps de docs/07_modul_arxiu_historic.md |
+| Altes, moviments i sortides | ➡️ A Moviment Animals (desembre 2026) | Aquesta pantalla només hi enllaça — `docs/16_modul_moviment_animals.md` |
 | Data d'entrada configurable a l'alta massiva (secció 4.3c) | ✅ Implementat (agost 2026) | Per defecte avui; editable a posteriori des de Lots (`docs/14_modul_lots.md`) |
 
 
@@ -87,7 +87,7 @@ Aquest mòdul és la **interfície de treball diari** de la granja. Dissenyat pe
 
 ### 4.1. Accés
 
-Botó **"Alta massiva"**, visible només per a **Admin**, a la pantalla de llistat d'animals actius.
+Botó **"Alta massiva"**, visible només per a **Admin**, a **Moviment Animals → Altes**.
 
 ### 4.2. Format del Fitxer d'Importació
 
@@ -185,7 +185,7 @@ Camp obligatori al pas d'Assignació Base, amb la data d'avui precomplerta. Es d
 
 ### 5.1. Accés
 
-Botó **"Alta individual"**, visible per a **Admin i Veterinari**, a la pantalla de llistat d'animals actius. Obre un modal amb un formulari directe (sense pas de previsualització, a diferència de l'alta massiva).
+Botó **"Alta individual"**, visible per a **Admin i Veterinari**, a **Moviment Animals → Altes**. Obre un modal amb un formulari directe (sense pas de previsualització, a diferència de l'alta massiva).
 
 ### 5.2. Camps del Formulari
 
@@ -212,17 +212,15 @@ Botó **"Alta individual"**, visible per a **Admin i Veterinari**, a la pantalla
 **Ordenació de columnes:** Clicant la capçalera de DIB, Raça, Lot/Cort, Tractament o Edat s'ordena la taula (asc → desc → sense ordre). Igual que els filtres, és 100% client-side.
 
 **Fitxa de l'animal:** En clicar una fila de la taula (fora de la casella de selecció) s'obre un modal amb:
-- Dades bàsiques (DIB, raça, sexe, data de naixement, edat, en tractament, preu de compra)
+- Dades bàsiques (DIB, raça, sexe, data de naixement, edat, en tractament)
+- Ubicació actual (granja, nau, cort, lot)
+- Historial complet de pesos registrats
+- Historial complet de tractaments (medicació)
+- Botons "Aplicar tractament", "Moure" i "Registrar sortida" (només Admin i Veterinari, si l'animal és actiu). Els dos últims obren Moviment Animals amb l'animal ja seleccionat.
 
 **En tractament [NOU — desembre 2026]:** substitueix l'antic "estat de salut", que ningú actualitzava. Criteri a `docs/06_modul_sanitari.md`, secció 4.2c.
 
 **Alta individual:** el formulari inclou el preu de compra (opcional, en euros).
-- Ubicació actual (granja, nau, cort, lot)
-- Historial complet de pesos registrats
-- Historial complet de tractaments (medicació)
-- Botó "Donar de baixa" (només si l'animal és actiu i el rol ho permet)
-
-**Permisos del botó de baixa des de la fitxa:** Admin i Veterinari (ampliació sobre docs/07_modul_arxiu_historic.md, secció 1, que reservava el registre de baixes exclusivament a Admin dins del mòdul Arxiu). Treballador veu la fitxa completa però sense el botó.
 
 ---
 
@@ -254,7 +252,7 @@ Botó **"Alta individual"**, visible per a **Admin i Veterinari**, a la pantalla
 | `/api/animals/bulk-import` | POST | Admin | Resol lots per fila, revalida duplicats, confirma la importació |
 | `/api/animals/filtres` | GET | Tots | Catàlegs de Granja/Zona/Lot per als desplegables |
 | `/api/animals/[id]` | GET | Tots | Fitxa completa de l'animal |
-| `/api/animals/[id]/baixa` | POST | Admin, Veterinari | Registra la baixa (venda o mort) |
+| `/api/animals/[id]/baixa` | POST | Admin, Veterinari | Registra la mort (vendes i Abarrar: `docs/16_modul_moviment_animals.md`, secció 5) |
 
 ### 7.2. Format del CSV (implementat)
 

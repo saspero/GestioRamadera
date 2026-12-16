@@ -18,16 +18,15 @@ type FiltresAnimalsProps = {
 }
 
 /**
- * Desplegables de filtre en cascada: Granja → Cobert → Cort, i Lot
+ * Desplegables de filtre en cascada: Granja → Nau → Cort, i Lot
  * en paral·lel.
  *
  * @param props.valors - Valors actuals dels quatre filtres
  * @param props.onChange - Callback cridat en canviar qualsevol filtre
- * @returns Quatre desplegables (Lot no depèn de Granja/Cobert/Cort)
+ * @returns Quatre desplegables (Lot no depèn de Granja/Nau/Cort)
  *
- * @remarks "Cobert" és el terme que fa servir l'usuari per al que el
- * codi anomena Zona/Nau (Bloc 4, agost 2026) — el tipus de dades no
- * s'ha renombrat, només l'etiqueta visible.
+ * @remarks "Nau" és l'etiqueta visible a tot arreu (desembre 2026;
+ * abans aquí hi deia "Cobert"). Al codi és una Zona.
  * @remarks MIGRACIÓ REACT QUERY: useQuery en comptes de
  * fetch+useEffect. Amb staleTime de 30s (configuració per defecte
  * del QueryProvider), si l'usuari obre i tanca la taula d'animals
@@ -94,7 +93,7 @@ export function FiltresAnimalsSelector({ valors, onChange }: FiltresAnimalsProps
         onChange={(e) => handleZonaChange(e.target.value)}
         className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
       >
-        <option value="">Tots els coberts</option>
+        <option value="">Totes les naus</option>
         {zonesFiltrades.map((z) => (
           <option key={z.id} value={z.id}>{z.nom}</option>
         ))}

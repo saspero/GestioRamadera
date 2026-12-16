@@ -17,7 +17,7 @@ import type { AnimalInactiu } from '@/types/arxiu'
  *
  * @remarks Mòdul exclusivament de consulta (docs/07_modul_arxiu_historic.md,
  * secció 1) — el registre de la baixa en si ja es fa des de la
- * fitxa d'un animal actiu, al mòdul Animals (ModalBaixa). Aquí
+ * fitxa d'un animal actiu, a Moviment Animals, pestanya Sortides. Aquí
  * només es consulta l'històric, no s'hi pot escriure res.
  * @remarks Control d'accés: Admin i Veterinari, tots dos només amb
  * lectura (no hi ha cap acció d'escriptura en aquest mòdul).

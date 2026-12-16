@@ -1,70 +1,14 @@
 import { queryTenant, type TenantContext } from '../client'
 import type {
-  RegistrarBaixaInput,
+  BaixaMortInput,
   RegistrarBaixaMassivaInput,
   RegistrarAbarrarMassivaInput,
 } from '@/lib/validators/baixes'
 
 /**
- * Comprova si un animal té un bloqueig comercial actiu per període
- * de supressió (docs/07_modul_arxiu_historic.md, secció 3.3).
- *
- * @param ctx - Context del tenant (schema, usuari, rol)
- * @param animalId - Id de l'animal a comprovar
- * @returns Dades del bloqueig si n'hi ha un actiu, o null si no
- *
- * @remarks Multitenancy: aïllat via queryTenant/search_path.
- */
-export async function comprovarBloquejComercial(
-  ctx: TenantContext,
-  animalId: number
-): Promise<{ dib: string; dataAlliberament: string; nomMedicament: string } | null> {
-  const rows = await queryTenant<{
-    dib: string
-    dataAlliberament: string
-    nomMedicament: string
-  }>(
-    ctx,
-    `SELECT dib, data_alliberament AS "dataAlliberament", nom_medicament AS "nomMedicament"
-     FROM v_animals_en_supressio
-     WHERE animal_id = $1`,
-    [animalId]
-  )
-  return rows[0] ?? null
-}
-
-/**
- * Comprova si un animal té un bloqueig de moviment fora de la granja
- * actiu (camp independent del bloqueig comercial per supressió —
- * veure docs/06_modul_sanitari.md, "Bloquejat de moviment").
- *
- * @param ctx - Context del tenant (schema, usuari, rol)
- * @param animalId - Id de l'animal a comprovar
- * @returns Dades del bloqueig si n'hi ha un actiu, o null si no
- *
- * @remarks Multitenancy: aïllat via queryTenant/search_path.
- */
-export async function comprovarBloquejMoviment(
-  ctx: TenantContext,
-  animalId: number
-): Promise<{ dib: string; dataFiBloquejaMoviment: string; nomMedicament: string } | null> {
-  const rows = await queryTenant<{
-    dib: string
-    dataFiBloquejaMoviment: string
-    nomMedicament: string
-  }>(
-    ctx,
-    `SELECT dib, data_fi_bloqueig_moviment AS "dataFiBloquejaMoviment", nom_medicament AS "nomMedicament"
-     FROM v_animals_bloqueig_moviment
-     WHERE animal_id = $1`,
-    [animalId]
-  )
-  return rows[0] ?? null
-}
-
-/**
- * Versió massiva de comprovarBloquejMoviment(), per validar tot un
- * lot d'una sola consulta abans d'una sortida massiva.
+ * Comprova quins dels animals indicats tenen un bloqueig de moviment
+ * fora de la granja actiu (camp independent del bloqueig comercial per
+ * supressió — docs/06_modul_sanitari.md, "Bloquejat de moviment").
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @param animalIds - Ids dels animals a comprovar
@@ -86,154 +30,49 @@ export async function comprovarBloquejosMoviment(
 }
 
 /**
- * Registra la baixa d'un animal (venda o mort), seguint exactament
- * el flux documentat a docs/07_modul_arxiu_historic.md, seccions
- * 3.4 (venda) i 4.3 (mort).
+ * Registra la sortida per mort d'un animal (docs/07_modul_arxiu_historic.md,
+ * secció 4.3). Les vendes i els "Abarrar" van sempre per les versions
+ * massives, també quan és un sol animal.
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
- * @param animalId - Id de l'animal a donar de baixa
- * @param params - Camps de venda o mort, ja validats amb Zod
- * @returns Promise que es resol un cop registrada la baixa
+ * @param animalId - Id de l'animal
+ * @param params - Data, causa i codi de recollida, ja validats amb Zod
+ * @returns True si s'ha registrat; false si l'animal no existeix o ja havia sortit
  *
- * @remarks Control d'accés: Admin i Veterinari (ampliació sobre el
- * disseny original, que reservava el registre de baixes exclusivament
- * a Admin — veure docs/08_modul_llistat_actius.md, secció sobre la
- * fitxa d'animal). Comprovat a l'endpoint.
- * @remarks Multitenancy: aïllat via queryTenant/search_path. Els tres
- * passos (INSERT baixes, UPDATE animals, UPDATE distribucio_animals)
- * s'executen en una única crida a queryTenant — una sola transacció
- * BEGIN/COMMIT — evitant estats intermedis si qualsevol pas fallés.
- * @remarks FIX (agost 2026, Bloc 5, decisió confirmada amb l'usuari):
- * per a mort, ja NO es posa estat_salut a 'Crític' automàticament
- * (el document original, secció 4.3, ho especificava així, però es
- * va decidir que estat_salut no ha de canviar mai automàticament,
- * sense acció explícita de l'usuari — l'animal ja queda exclòs de
- * tot arreu via estat_actiu = FALSE).
- */
-export async function registrarBaixa(
-  ctx: TenantContext,
-  animalId: number,
-  params: RegistrarBaixaInput
-): Promise<void> {
-  if (params.motiu === 'Venda') {
-    await queryTenant(
-      ctx,
-      `WITH nova_baixa AS (
-         INSERT INTO baixes (
-           animal_id, motiu, data_baixa, pes_viu_kg, pes_canal_kg,
-           preu_kg, cost_transport, comprador_escorxador, registrat_per
-         )
-         VALUES ($1, 'Venda', $2, $3, $4, $5, $6, $7, $8)
-       ),
-       actualitza_animal AS (
-         UPDATE animals SET estat_actiu = FALSE WHERE id = $1
-       )
-       UPDATE distribucio_animals
-       SET data_sortida = $2
-       WHERE animal_id = $1 AND data_sortida IS NULL`,
-      [
-        animalId,
-        params.dataBaixa,
-        params.pesViuKg,
-        params.pesCanalKg ?? null,
-        params.preuKg,
-        params.costTransport ?? null,
-        params.compradorEscorxador || null,
-        ctx.userId,
-      ]
-    )
-  } else if (params.motiu === 'Mort') {
-    await queryTenant(
-      ctx,
-      `WITH nova_baixa AS (
-         INSERT INTO baixes (
-           animal_id, motiu, data_baixa, causa_mort,
-           codi_recollida_cadavers, registrat_per
-         )
-         VALUES ($1, 'Mort', $2, $3, $4, $5)
-       ),
-       actualitza_animal AS (
-         UPDATE animals SET estat_actiu = FALSE WHERE id = $1
-       )
-       UPDATE distribucio_animals
-       SET data_sortida = $2
-       WHERE animal_id = $1 AND data_sortida IS NULL`,
-      [animalId, params.dataBaixa, params.causaMort, params.codiRecollidaCadavers, ctx.userId]
-    )
-  } else {
-    await queryTenant(
-      ctx,
-      `WITH nova_baixa AS (
-         INSERT INTO baixes (
-           animal_id, motiu, data_baixa, pes_entrada_kg, pes_sortida_kg,
-           preu_kg_fins_llindar, preu_kg_mes_llindar, llindar_kg, registrat_per
-         )
-         VALUES ($1, 'Abarrar', $2, $3, $4, $5, $6, COALESCE($7, 100), $8)
-       ),
-       actualitza_animal AS (
-         UPDATE animals SET estat_actiu = FALSE WHERE id = $1
-       )
-       UPDATE distribucio_animals
-       SET data_sortida = $2
-       WHERE animal_id = $1 AND data_sortida IS NULL`,
-      [
-        animalId,
-        params.dataBaixa,
-        params.pesEntradaKg ?? null,
-        params.pesSortidaKg ?? null,
-        params.preuKgFinsLlindar ?? null,
-        params.preuKgMesLlindar ?? null,
-        params.llindarKg ?? null,
-        ctx.userId,
-      ]
-    )
-  }
-}
-
-/**
- * Completa o actualitza el pes de sortida i els preus/llindar d'una
- * sortida "Abarrar" ja registrada (agost 2026) — pensat per al cas
- * habitual on aquestes dades no es coneixen fins més tard.
- *
- * @param ctx - Context del tenant (schema, usuari, rol)
- * @param animalId - Id de l'animal amb la sortida d'Abarrar a completar
- * @param params - Camps a actualitzar, ja validats amb Zod
- * @returns Promise que es resol un cop actualitzada la baixa
- *
- * @remarks Un animal amb estat_actiu = FALSE té com a màxim una fila
- * a `baixes` (mateixa assumpció que getFitxaArxiu), per això
- * n'hi ha prou amb animal_id + motiu='Abarrar' per identificar-la.
+ * @remarks Una sola sentència: només es crea la baixa si l'UPDATE
+ * d'`animals` troba l'animal encara actiu, de manera que un doble clic
+ * o dos usuaris alhora no poden registrar-ne dues sortides.
  * @remarks Multitenancy: aïllat via queryTenant/search_path.
  */
-export async function actualitzarDadesAbarrar(
+export async function registrarMort(
   ctx: TenantContext,
   animalId: number,
-  params: {
-    pesEntradaKg?: number
-    pesSortidaKg?: number
-    preuKgFinsLlindar?: number
-    preuKgMesLlindar?: number
-    llindarKg?: number
-  }
-): Promise<void> {
-  await queryTenant(
+  params: BaixaMortInput
+): Promise<boolean> {
+  const rows = await queryTenant<{ animal_id: number }>(
     ctx,
-    `UPDATE baixes
-     SET pes_entrada_kg        = COALESCE($2, pes_entrada_kg),
-         pes_sortida_kg        = COALESCE($3, pes_sortida_kg),
-         preu_kg_fins_llindar  = COALESCE($4, preu_kg_fins_llindar),
-         preu_kg_mes_llindar   = COALESCE($5, preu_kg_mes_llindar),
-         llindar_kg            = COALESCE($6, llindar_kg)
-     WHERE animal_id = $1 AND motiu = 'Abarrar'`,
-    [
-      animalId,
-      params.pesEntradaKg ?? null,
-      params.pesSortidaKg ?? null,
-      params.preuKgFinsLlindar ?? null,
-      params.preuKgMesLlindar ?? null,
-      params.llindarKg ?? null,
-    ]
+    `WITH actiu AS (
+       UPDATE animals SET estat_actiu = FALSE
+       WHERE id = $1 AND estat_actiu
+       RETURNING id
+     ),
+     nova_baixa AS (
+       INSERT INTO baixes (
+         animal_id, motiu, data_baixa, causa_mort,
+         codi_recollida_cadavers, registrat_per
+       )
+       SELECT id, 'Mort', $2::date, $3, $4, $5::integer FROM actiu
+       RETURNING animal_id
+     ),
+     tanca_distribucio AS (
+       UPDATE distribucio_animals
+       SET data_sortida = $2::date
+       WHERE animal_id IN (SELECT id FROM actiu) AND data_sortida IS NULL
+     )
+     SELECT animal_id FROM nova_baixa`,
+    [animalId, params.dataBaixa, params.causaMort, params.codiRecollidaCadavers, ctx.userId]
   )
+  return rows.length > 0
 }
 
 /**
@@ -304,8 +143,7 @@ export async function getSortidesAbarrarPendents(ctx: TenantContext): Promise<
  * @param params - Animals (amb el seu pes de sortida propi, opcional) + preus/llindar compartits
  * @returns Promise que es resol un cop actualitzades totes les baixes
  *
- * @remarks Mateix criteri COALESCE que actualitzarDadesAbarrar: un
- * camp no informat no esborra el valor ja desat, només se sobreescriu
+ * @remarks Criteri COALESCE: un camp no informat no esborra el valor ja desat, només se sobreescriu
  * si s'envia un de nou.
  * @remarks Multitenancy: aïllat via queryTenant/search_path. Tots els
  * animals s'actualitzen en una única crida a queryTenant — una sola
@@ -344,9 +182,8 @@ export async function actualitzarDadesAbarrarMassiu(
 
 /**
  * Comprova quins dels animals indicats tenen un bloqueig comercial
- * actiu per període de supressió — versió massiva de
- * comprovarBloquejComercial(), per validar tot un lot d'una sola
- * consulta abans d'una baixa massiva.
+ * actiu per període de supressió (docs/07_modul_arxiu_historic.md,
+ * secció 3.3), abans de registrar-ne la sortida.
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @param animalIds - Ids dels animals a comprovar
@@ -373,11 +210,11 @@ export async function comprovarBloquejosComercials(
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @param params - Animals (amb el seu pes propi) + camps de venda compartits
- * @returns Nombre d'animals donats de baixa
+ * @returns Nombre d'animals donats de baixa; 0 (i res canviat) si algun
+ * ja no era actiu
  *
- * @remarks Només per a motiu Venda — a diferència de la baixa
- * individual, no hi ha equivalent massiu per a Mort (les morts es
- * detecten i registren d'una en una, no en lot).
+ * @remarks Només per a motiu Venda — les morts
+ * es detecten i registren d'una en una (registrarMort).
  * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint,
  * junt amb el bloqueig comercial de cada animal (comprovarBloquejosComercials).
  * @remarks Multitenancy: aïllat via queryTenant/search_path. Tots els
@@ -403,22 +240,28 @@ export async function registrarBaixaMassiva(
        SELECT * FROM unnest($1::integer[], $2::numeric[], $3::numeric[])
          AS t(animal_id, pes_viu_kg, pes_canal_kg)
      ),
+     actius AS (
+       UPDATE animals SET estat_actiu = FALSE
+       WHERE id = ANY($1::integer[]) AND estat_actiu
+         AND (SELECT COUNT(*) FROM animals WHERE id = ANY($1::integer[]) AND estat_actiu)
+             = CARDINALITY($1::integer[])
+       RETURNING id
+     ),
      noves_baixes AS (
        INSERT INTO baixes (
          animal_id, motiu, data_baixa, pes_viu_kg, pes_canal_kg,
          preu_kg, cost_transport, comprador_escorxador, registrat_per
        )
-       SELECT animal_id, 'Venda', $4, pes_viu_kg, pes_canal_kg, $5, $6, $7, $8
-       FROM dades
+       SELECT animal_id, 'Venda', $4::date, pes_viu_kg, pes_canal_kg, $5::numeric, $6::numeric, $7, $8::integer
+       FROM dades JOIN actius ON actius.id = dades.animal_id
        RETURNING animal_id
      ),
-     actualitza_animals AS (
-       UPDATE animals SET estat_actiu = FALSE WHERE id = ANY($1::integer[])
+     tanca_distribucio AS (
+       UPDATE distribucio_animals
+       SET data_sortida = $4::date
+       WHERE animal_id IN (SELECT id FROM actius) AND data_sortida IS NULL
      )
-     UPDATE distribucio_animals
-     SET data_sortida = $4
-     WHERE animal_id = ANY($1::integer[]) AND data_sortida IS NULL
-     RETURNING animal_id`,
+     SELECT animal_id FROM noves_baixes`,
     [
       animalIds,
       pesosViuKg,
@@ -442,10 +285,11 @@ export async function registrarBaixaMassiva(
  *
  * @param ctx - Context del tenant (schema, usuari, rol)
  * @param params - Animals (amb el seu pes d'entrada/sortida propis) + llindar/preus compartits
- * @returns Nombre d'animals amb sortida registrada
+ * @returns Nombre d'animals amb sortida registrada; 0 (i res canviat) si
+ * algun ja no era actiu
  *
  * @remarks Tots els camps de pes i preu són opcionals — es poden
- * completar més tard amb actualitzarDadesAbarrar per a cada animal.
+ * completar més tard amb actualitzarDadesAbarrarMassiu.
  * @remarks Control d'accés: Admin i Veterinari. Comprovat a l'endpoint,
  * junt amb els bloquejos comercial i de moviment de cada animal.
  * @remarks Multitenancy: aïllat via queryTenant/search_path. Tots els
@@ -467,22 +311,28 @@ export async function registrarAbarrarMassiva(
        SELECT * FROM unnest($1::integer[], $2::numeric[], $3::numeric[])
          AS t(animal_id, pes_entrada_kg, pes_sortida_kg)
      ),
+     actius AS (
+       UPDATE animals SET estat_actiu = FALSE
+       WHERE id = ANY($1::integer[]) AND estat_actiu
+         AND (SELECT COUNT(*) FROM animals WHERE id = ANY($1::integer[]) AND estat_actiu)
+             = CARDINALITY($1::integer[])
+       RETURNING id
+     ),
      noves_baixes AS (
        INSERT INTO baixes (
          animal_id, motiu, data_baixa, pes_entrada_kg, pes_sortida_kg,
          preu_kg_fins_llindar, preu_kg_mes_llindar, llindar_kg, registrat_per
        )
-       SELECT animal_id, 'Abarrar', $4, pes_entrada_kg, pes_sortida_kg, $5, $6, COALESCE($7, 100), $8
-       FROM dades
+       SELECT animal_id, 'Abarrar', $4::date, pes_entrada_kg, pes_sortida_kg, $5::numeric, $6::numeric, COALESCE($7::numeric, 100), $8::integer
+       FROM dades JOIN actius ON actius.id = dades.animal_id
        RETURNING animal_id
      ),
-     actualitza_animals AS (
-       UPDATE animals SET estat_actiu = FALSE WHERE id = ANY($1::integer[])
+     tanca_distribucio AS (
+       UPDATE distribucio_animals
+       SET data_sortida = $4::date
+       WHERE animal_id IN (SELECT id FROM actius) AND data_sortida IS NULL
      )
-     UPDATE distribucio_animals
-     SET data_sortida = $4
-     WHERE animal_id = ANY($1::integer[]) AND data_sortida IS NULL
-     RETURNING animal_id`,
+     SELECT animal_id FROM noves_baixes`,
     [
       animalIds,
       pesosEntradaKg,

@@ -1,9 +1,11 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import Link from 'next/link'
 import { ChevronDown, ChevronRight, ArrowRightLeft, Pencil, Trash2 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { formatDate } from '@/lib/format'
+import { enllacMovimentAnimals } from '@/lib/navigation/movimentAnimals'
 import { queryKeys } from '@/lib/query/queryKeys'
 import { CercadorRapid } from '@/components/shared/CercadorRapid'
 import { PaginacioControls } from '@/components/ui/PaginacioControls'
@@ -22,7 +24,6 @@ const FILTRES_BUITS: FiltresDetallLot = { dib: '', codiCort: '', nomZona: '' }
 type ListaLotsProps = {
   lots: LotResum[]
   potEditar: boolean
-  onMoureAnimal: (animalId: number, lotOrigenId: number) => void
   onEditarLot: (lot: LotResum) => void
   onEliminarLot: (lot: LotResum) => void
 }
@@ -36,13 +37,11 @@ type ListaLotsProps = {
 function FilaLot({
   lot,
   potEditar,
-  onMoureAnimal,
   onEditarLot,
   onEliminarLot,
 }: {
   lot: LotResum
   potEditar: boolean
-  onMoureAnimal: (animalId: number, lotOrigenId: number) => void
   onEditarLot: (lot: LotResum) => void
   onEliminarLot: (lot: LotResum) => void
 }) {
@@ -55,12 +54,12 @@ function FilaLot({
     enabled: obert,
   })
 
-  /** Opcions de Cort/Cobert derivades de les dades ja carregades d'aquest lot — sense cap crida addicional. */
+  /** Opcions de Cort/Nau derivades de les dades ja carregades d'aquest lot — sense cap crida addicional. */
   const corts = useMemo(
     () => Array.from(new Set((animals ?? []).map((a) => a.codiCort).filter((c): c is string => !!c))).sort(),
     [animals]
   )
-  const coberts = useMemo(
+  const naus = useMemo(
     () => Array.from(new Set((animals ?? []).map((a) => a.nomZona).filter((z): z is string => !!z))).sort(),
     [animals]
   )
@@ -129,8 +128,8 @@ function FilaLot({
                   onChange={(e) => setFiltres((f) => ({ ...f, nomZona: e.target.value }))}
                   className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
                 >
-                  <option value="">Tots els coberts</option>
-                  {coberts.map((z) => (
+                  <option value="">Totes les naus</option>
+                  {naus.map((z) => (
                     <option key={z} value={z}>{z}</option>
                   ))}
                 </select>
@@ -154,7 +153,7 @@ function FilaLot({
                 <tr className="text-left text-gray-500">
                   <th className="py-1.5 font-medium">DIB</th>
                   <th className="py-1.5 font-medium">Raça</th>
-                  <th className="py-1.5 font-medium">Cobert</th>
+                  <th className="py-1.5 font-medium">Nau</th>
                   <th className="py-1.5 font-medium">Cort</th>
                   <th className="py-1.5 font-medium">Des de</th>
                   <th className="py-1.5"></th>
@@ -172,14 +171,14 @@ function FilaLot({
                     </td>
                     <td className="py-1.5 text-right">
                       {potEditar && (
-                        <button
-                          onClick={() => onMoureAnimal(animal.id, lot.id)}
+                        <Link
+                          href={enllacMovimentAnimals('moviments', [animal.id])}
                           className="inline-flex items-center gap-1 px-2 py-1 text-xs
                                      bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg"
                         >
                           <ArrowRightLeft size={12} aria-hidden="true" />
                           Moure
-                        </button>
+                        </Link>
                       )}
                     </td>
                   </tr>
@@ -201,9 +200,7 @@ function FilaLot({
  *
  * @param props.lots - Llistat de lots amb recompte, ja carregat
  * @param props.potEditar - Si false (rol Treballador), s'amaguen
- * les accions de moure animals
- * @param props.onMoureAnimal - Callback per obrir el modal de
- * moviment amb un animal concret preseleccionat
+ * les accions d'editar, eliminar i moure
  * @param props.onEliminarLot - Callback per eliminar un lot
  * (bloquejat pel backend si encara té animals actius)
  * @returns Llista expansible amb el detall d'animals per lot, paginada
@@ -217,14 +214,14 @@ function FilaLot({
  * carrega amb useQuery (queryKeys.lots.animals(lotId)), amb
  * `enabled` lligat a l'estat d'expansió.
  * @remarks Control d'accés: aquest component és de només presentació;
- * la protecció real és a l'endpoint de moviment.
+ * la protecció real és a cada endpoint.
  * @remarks Filtre "Cercar lot" (agost 2026, Bloc 4): filtra la llista
  * de lots pel seu nom, íntegrament al client. Els filtres de
- * DIB/Cort/Cobert viuen dins de cada FilaLot expandida, ja que
+ * DIB/Cort/Nau viuen dins de cada FilaLot expandida, ja que
  * operen sobre els animals d'un lot concret (dades que només es
  * carreguen quan el lot s'expandeix).
  */
-export function LlistaLots({ lots, potEditar, onMoureAnimal, onEditarLot, onEliminarLot }: ListaLotsProps) {
+export function LlistaLots({ lots, potEditar, onEditarLot, onEliminarLot }: ListaLotsProps) {
   const [cercaLot, setCercaLot] = useState('')
 
   const lotsFiltrats = useMemo(() => {
@@ -258,7 +255,6 @@ export function LlistaLots({ lots, potEditar, onMoureAnimal, onEditarLot, onElim
             key={lot.id}
             lot={lot}
             potEditar={potEditar}
-            onMoureAnimal={onMoureAnimal}
             onEditarLot={onEditarLot}
             onEliminarLot={onEliminarLot}
           />

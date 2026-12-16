@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ArrowRight, Undo2, AlertTriangle } from 'lucide-react'
 import { CercadorRapid } from '@/components/shared/CercadorRapid'
+import { invalidarAnimals } from '@/lib/query/invalidarAnimals'
 import { queryKeys } from '@/lib/query/queryKeys'
 import { toastExit, toastError, toastAvis } from '@/lib/toast/toastHelpers'
 import type { AnimalActiu } from '@/types/db'
@@ -63,7 +64,7 @@ export function OmplirCort({ desti, onCortSeguent, onCanviarNau }: OmplirCortPro
       return json
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.animals.all })
+      invalidarAnimals(queryClient)
     },
     onError: (err) => toastError(err, 'Error en moure l\'animal'),
   })

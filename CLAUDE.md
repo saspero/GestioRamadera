@@ -78,7 +78,9 @@ src/app/(app)/<modul>/**/page.tsx     # pages (protected route group)
 src/components/<modul>/**             # module-specific components
 ```
 
-Names don't always match the UI: the `granja-corts` page uses the `infraestructura` module, "Magatzems" in the menu is `logistica`, and the `moviment-animals` page moves animals through `api/animals/moviment` (changes pen/barn only, never the lot — that is `api/lots/moure`, closed to `Treballador`).
+Names don't always match the UI: the `granja-corts` page uses the `infraestructura` module, "Magatzems" in the menu is `logistica`, and a "zona" in code is a "Nau" in the UI.
+
+`moviment-animals` is the only place where animals are registered, moved or leave the farm (tabs Altes / Moviments / Sortides). Other screens must not grow their own forms for that: link with `enllacMovimentAnimals(tab, animalIds)`, which preselects the animals. Exit types are always called Venda / Abarrar / Mort. One-by-one moves go through `api/animals/moviment` (changes pen/barn only, never the lot, open to `Treballador`); group moves through `api/lots/moure` (closed to `Treballador`). After any of these mutations call `invalidarAnimals(queryClient)`, which refreshes lists, lots, pen counters and archive.
 
 All tenant route handlers are wrapped in `withTenantContext` (`src/lib/api/withTenantContext.ts`), which builds the context (including `tenantId`), returns 401/403, resolves dynamic `params`, and logs unhandled errors and turns them into a generic 500. Don't reimplement any of that in a handler: its body only does `safeParse` (400 with `.flatten()` on failure), the query, `auditLog`, the response, and its own specific errors (e.g. 409 on duplicates). For dynamic routes pass the params type: `withTenantContext<{ id: string }>(...)`. Only `auth/*` and `cron/*` routes don't use it. `src/app/api/lots/route.ts` is a good reference.
 

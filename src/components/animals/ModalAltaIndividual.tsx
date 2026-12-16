@@ -5,6 +5,7 @@ import { CircleCheckBig } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Modal } from '@/components/ui/Modal'
 import { ModalAccions } from '@/components/ui/ModalAccions'
+import { invalidarAnimals } from '@/lib/query/invalidarAnimals'
 import { queryKeys } from '@/lib/query/queryKeys'
 import { toastExit, toastError } from '@/lib/toast/toastHelpers'
 
@@ -29,11 +30,10 @@ type ModalAltaIndividualProps = {
  * @returns Modal amb el formulari d'alta individual
  *
  * @remarks MIGRACIÓ REACT QUERY: catàlegs (races/lots/corts) via
- * useQuery — es comparteix cache amb ModalAltaMassiva i
- * ModalMoureAnimals, que criden el mateix endpoint. L'alta en si és
- * una useMutation que invalida queryKeys.animals.all i
- * queryKeys.lots.all (el lot pot canviar de recompte) en tenir èxit.
- * @remarks Control d'accés: es munta des de la pàgina d'animals quan
+ * useQuery — es comparteix cache amb ModalAltaMassiva, que
+ * crida el mateix endpoint. L'alta en si és una useMutation que
+ * crida invalidarAnimals() en tenir èxit.
+ * @remarks Control d'accés: es munta des de Moviment Animals quan
  * rol === 'Admin' || 'Veterinari'. L'endpoint torna a validar el rol.
  */
 export function ModalAltaIndividual({ onTancar, onAltaCompletada }: ModalAltaIndividualProps) {
@@ -81,8 +81,7 @@ export function ModalAltaIndividual({ onTancar, onAltaCompletada }: ModalAltaInd
       return json
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.animals.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.lots.all })
+      invalidarAnimals(queryClient)
       toastExit('Animal donat d\'alta correctament')
     },
     onError: (err) => toastError(err, 'Error en donar d\'alta l\'animal'),

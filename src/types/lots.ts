@@ -13,8 +13,7 @@ export type LotResum = {
  * @remarks Subconjunt d'AnimalActiu (src/types/db.ts) amb només els
  * camps rellevants per a la vista de detall del lot.
  * @remarks nomZona (agost 2026, Bloc 4): afegit per poder mostrar i
- * filtrar per "Cobert" — al llenguatge de l'usuari, el mateix
- * concepte que Zona/Nau al codi.
+ * filtrar per "Nau".
  */
 export type AnimalDelLot = {
   id: number

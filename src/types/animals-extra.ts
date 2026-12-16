@@ -3,18 +3,15 @@ export type OpcioFiltre = { id: number; nom: string }
 
 /**
  * Catàlegs necessaris per als desplegables de filtre en cascada
- * (Granja → Cobert → Cort, i Lot en paral·lel) de la pantalla
+ * (Granja → Nau → Cort, i Lot en paral·lel) de la pantalla
  * d'Animals.
- * @remarks "Cobert" al llenguatge de l'usuari és el mateix concepte
- * que "Zona"/"Nau" al codi — no s'ha renombrat el tipus per no
- * trencar tot el mòdul d'infraestructura, però l'etiqueta visible a
- * la UI és "Cobert".
+ * @remarks Una "zona" al codi és una "Nau" a la interfície.
  */
 export type FiltresAnimals = {
   ubicacions: OpcioFiltre[]
-  /** Cada zona porta el seu ubicacioId per filtrar el desplegable de Cobert quan es tria una Granja. */
+  /** Cada zona porta el seu ubicacioId per filtrar el desplegable de Nau quan es tria una Granja. */
   zones: (OpcioFiltre & { ubicacioId: number })[]
-  /** Cada cort porta el seu zonaId per filtrar el desplegable de Cort quan es tria un Cobert. */
+  /** Cada cort porta el seu zonaId per filtrar el desplegable de Cort quan es tria una Nau. */
   corts: (OpcioFiltre & { zonaId: number })[]
   lots: OpcioFiltre[]
 }

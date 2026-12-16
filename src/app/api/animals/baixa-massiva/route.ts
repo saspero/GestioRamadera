@@ -2,33 +2,29 @@ import { NextResponse } from 'next/server'
 import { extreureIp } from '@/lib/http/ip'
 import { auditLog } from '@/lib/db/client'
 import { withTenantContext } from '@/lib/api/withTenantContext'
-import {
-  comprovarBloquejosComercials,
-  comprovarBloquejosMoviment,
-  registrarBaixaMassiva,
-} from '@/lib/db/queries/baixes'
+import { respostaErrorSortida, respostaJaHaSortit, respostaSiBloquejats } from '@/lib/api/sortides'
+import { registrarBaixaMassiva } from '@/lib/db/queries/baixes'
 import { registrarBaixaMassivaSchema } from '@/lib/validators/baixes'
 
 /**
  * POST /api/animals/baixa-massiva
  *
- * Registra la baixa per venda de diversos animals alhora (venda a
- * escorxador d'un lot sencer el mateix dia), amb pes propi per
+ * Registra la venda d'un o més animals alhora (per exemple un lot
+ * sencer a escorxador el mateix dia), amb pes propi per
  * animal i la resta de camps de la venda compartits.
  *
  * @param request - Body: RegistrarBaixaMassivaInput
  * @returns JSON { ok: true, nombreDonatsBaixa }, o error 400/401/403/409/500
  *
- * @remarks Control d'accés: Admin i Veterinari, igual que la baixa
- * individual (src/app/api/animals/[id]/baixa/route.ts).
+ * @remarks Control d'accés: Admin i Veterinari, igual que la resta
+ * de sortides.
  * @remarks Validació prèvia: si QUALSEVOL animal seleccionat té un
  * bloqueig comercial actiu per període de supressió, es rebutja tot
  * el lot amb 409 (no només l'animal afectat) — coherent amb la
  * transacció única de registrarBaixaMassiva, que tampoc permet
  * estats intermedis.
- * @remarks Multitenancy: delega a comprovarBloquejosComercials i
- * registrarBaixaMassiva (src/lib/db/queries/baixes.ts), aïllades via
- * queryTenant/search_path.
+ * @remarks Multitenancy: delega a registrarBaixaMassiva
+ * (src/lib/db/queries/baixes.ts), aïllada via queryTenant/search_path.
  */
 export const POST = withTenantContext({ rolsPermesos: ['Admin', 'Veterinari'] }, async (request, ctx) => {
   const body = await request.json()
@@ -40,33 +36,16 @@ export const POST = withTenantContext({ rolsPermesos: ['Admin', 'Veterinari'] },
     )
   }
 
-  const animalIds = parsed.data.animals.map((a) => a.animalId)
-  const bloquejatsComercial = await comprovarBloquejosComercials(ctx, animalIds)
-  if (bloquejatsComercial.length > 0) {
-    const llista = bloquejatsComercial
-      .map((b) => `${b.dib} (fins al ${b.dataAlliberament}, ${b.nomMedicament})`)
-      .join(', ')
-    return NextResponse.json(
-      {
-        error: `No es pot vendre cap animal del lot: ${bloquejatsComercial.length === 1 ? 'aquest animal té' : 'aquests animals tenen'} bloqueig comercial actiu per període de supressió: ${llista}.`,
-      },
-      { status: 409 }
-    )
-  }
-  const bloquejatsMoviment = await comprovarBloquejosMoviment(ctx, animalIds)
-  if (bloquejatsMoviment.length > 0) {
-    const llista = bloquejatsMoviment
-      .map((b) => `${b.dib} (fins al ${b.dataFiBloquejaMoviment}, ${b.nomMedicament})`)
-      .join(', ')
-    return NextResponse.json(
-      {
-        error: `No es pot fer sortir cap animal del lot: ${bloquejatsMoviment.length === 1 ? 'aquest animal té' : 'aquests animals tenen'} bloqueig de moviment actiu: ${llista}.`,
-      },
-      { status: 409 }
-    )
-  }
+  const bloquejats = await respostaSiBloquejats(ctx, parsed.data.animals.map((a) => a.animalId))
+  if (bloquejats) return bloquejats
 
-  const resultat = await registrarBaixaMassiva(ctx, parsed.data)
+  let resultat: { nombreDonatsBaixa: number }
+  try {
+    resultat = await registrarBaixaMassiva(ctx, parsed.data)
+  } catch (err) {
+    return respostaErrorSortida(err)
+  }
+  if (resultat.nombreDonatsBaixa === 0) return respostaJaHaSortit()
 
   await auditLog({
     tenantId: ctx.tenantId,

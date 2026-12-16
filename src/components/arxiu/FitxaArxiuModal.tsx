@@ -66,7 +66,7 @@ export function FitxaArxiuModal({ animalId, onTancar }: FitxaArxiuModalProps) {
 
             <div className="border-t border-gray-100 pt-4">
               <h3 className="text-sm font-semibold text-gray-900 mb-2">
-                Baixa — {fitxa.baixa.motiu}
+                Sortida — {fitxa.baixa.motiu}
               </h3>
               {fitxa.baixa.motiu === 'Venda' ? (
                 <div className="grid grid-cols-2 gap-3 text-sm">
