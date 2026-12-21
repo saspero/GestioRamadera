@@ -11,7 +11,7 @@ export const crearZonaSchema = z.object({
   ubicacioId: z.number().int().positive({ message: 'Cal seleccionar una granja' }),
   nom: z.string().trim().min(1, 'El nom és obligatori').max(255, 'Nom massa llarg'),
   tipusZona: z.enum(['NAU_ANIMALS', 'COBERT_EMMAGATZEMATGE', 'PASTURA'], {
-    errorMap: () => ({ message: 'Cal seleccionar un tipus de zona vàlid' }),
+    error: 'Cal seleccionar un tipus de zona vàlid',
   }),
 })
 
