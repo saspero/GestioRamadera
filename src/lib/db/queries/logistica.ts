@@ -5,7 +5,6 @@ import type {
   CatalegsConsum,
   TipusPinso,
   TipusMagatzem,
-  TipusLlet,
   Sitja,
   MagatzemFarratge,
   ConsumHistorial,
@@ -563,115 +562,6 @@ export async function actualitzarTipusMagatzem(
  */
 export async function eliminarTipusMagatzem(ctx: TenantContext, id: number): Promise<void> {
   await queryTenant(ctx, `DELETE FROM tipus_magatzem_cataleg WHERE id = $1`, [id])
-}
-
-/**
- * Retorna el catàleg de Tipus de Llet (fórmules de llet en pols),
- * amb els seus components.
- *
- * @remarks Nou juliol 2026 — pensat per a un futur mòdul de costos
- * de vedells mamons, NO vinculat directament a cap magatzem.
- * @remarks Control d'accés: Admin i Treballador.
- * @remarks Multitenancy: aïllat via queryTenant/search_path.
- */
-export async function getTipusLletCataleg(ctx: TenantContext): Promise<TipusLlet[]> {
-  const [tipus, components] = await Promise.all([
-    queryTenant<{ id: number; codi: string; nom: string }>(
-      ctx,
-      `SELECT id, codi, nom FROM tipus_llet_cataleg ORDER BY nom`
-    ),
-    queryTenant<{ id: number; tipusLletId: number; nomComponent: string; percentatge: string }>(
-      ctx,
-      `SELECT id, tipus_llet_id AS "tipusLletId", nom_component AS "nomComponent", percentatge
-       FROM component_llet ORDER BY nom_component`
-    ),
-  ])
-
-  return tipus.map((t) => ({
-    ...t,
-    components: components
-      .filter((c) => c.tipusLletId === t.id)
-      .map((c) => ({ id: c.id, nomComponent: c.nomComponent, percentatge: Number(c.percentatge) })),
-  }))
-}
-
-/**
- * Crea un tipus de llet nou amb la seva composició.
- * @remarks Mateix patró que crearTipusPinso.
- * @remarks Control d'accés: Admin i Treballador.
- * @remarks Multitenancy: aïllat via queryTenant/search_path.
- */
-export async function crearTipusLlet(
-  ctx: TenantContext,
-  params: { codi: string; nom: string; components: { nomComponent: string; percentatge: number }[] }
-): Promise<{ id: number }> {
-  const rows = await queryTenant<{ id: number }>(
-    ctx,
-    `WITH nou_tipus AS (
-       INSERT INTO tipus_llet_cataleg (codi, nom)
-       VALUES ($1, $2)
-       RETURNING id
-     ),
-     nous_components AS (
-       INSERT INTO component_llet (tipus_llet_id, nom_component, percentatge)
-       SELECT nt.id, c.nom, c.percentatge
-       FROM nou_tipus nt
-       CROSS JOIN UNNEST($3::text[], $4::decimal[]) AS c(nom, percentatge)
-     )
-     SELECT id FROM nou_tipus`,
-    [
-      params.codi,
-      params.nom,
-      params.components.map((c) => c.nomComponent),
-      params.components.map((c) => c.percentatge),
-    ]
-  )
-  return rows[0]
-}
-
-/**
- * Actualitza un tipus de llet existent, substituint completament la
- * seva llista de components.
- * @remarks Mateix patró que actualitzarTipusPinso.
- * @remarks Control d'accés: Admin i Treballador.
- * @remarks Multitenancy: aïllat via queryTenant/search_path.
- */
-export async function actualitzarTipusLlet(
-  ctx: TenantContext,
-  id: number,
-  params: { codi: string; nom: string; components: { nomComponent: string; percentatge: number }[] }
-): Promise<void> {
-  await queryTenant(
-    ctx,
-    `WITH actualitza_tipus AS (
-       UPDATE tipus_llet_cataleg SET codi = $2, nom = $3 WHERE id = $1
-     ),
-     esborra_components AS (
-       DELETE FROM component_llet WHERE tipus_llet_id = $1
-     )
-     INSERT INTO component_llet (tipus_llet_id, nom_component, percentatge)
-     SELECT $1::integer, c.nom, c.percentatge
-     FROM UNNEST($4::text[], $5::decimal[]) AS c(nom, percentatge)`,
-    [
-      id,
-      params.codi,
-      params.nom,
-      params.components.map((c) => c.nomComponent),
-      params.components.map((c) => c.percentatge),
-    ]
-  )
-}
-
-/**
- * Elimina un tipus de llet del catàleg (i els seus components, en
- * cascada).
- * @remarks No té cap FK entrant des de cap magatzem (docs/09, secció
- * 4b) — sempre es pot eliminar sense restricció.
- * @remarks Control d'accés: Admin i Treballador.
- * @remarks Multitenancy: aïllat via queryTenant/search_path.
- */
-export async function eliminarTipusLlet(ctx: TenantContext, id: number): Promise<void> {
-  await queryTenant(ctx, `DELETE FROM tipus_llet_cataleg WHERE id = $1`, [id])
 }
 
 /**

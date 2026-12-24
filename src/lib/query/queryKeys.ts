@@ -52,7 +52,6 @@ export const queryKeys = {
     magatzems: ['logistica', 'magatzems'] as const,
     tipusPinso: ['logistica', 'tipus-pinso'] as const,
     tipusMagatzem: ['logistica', 'tipus-magatzem'] as const,
-    tipusLlet: ['logistica', 'tipus-llet'] as const,
     /** Paginació real (agost 2026): inclou tipusOrigen/cerca/pagina — abans es filtraven al client. */
     historial: (params: {
       dataInici: string

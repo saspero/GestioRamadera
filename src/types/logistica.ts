@@ -107,29 +107,6 @@ export type TipusMagatzem = {
 }
 
 /**
- * Component (ingredient) d'un tipus de llet en pols, amb el seu
- * percentatge. Mateix patró que ComponentPinso.
- */
-export type ComponentLlet = {
-  id: number
-  nomComponent: string
-  percentatge: number
-}
-
-/**
- * Tipus/fórmula de llet en pols del catàleg, amb la seva composició.
- * @remarks Nou (juliol 2026), pensat per a un futur mòdul de costos
- * de vedells mamons — NO vinculat directament a cap magatzem (a
- * diferència de TipusPinso, que sí que ho està a sitges).
- */
-export type TipusLlet = {
-  id: number
-  codi: string
-  nom: string
-  components: ComponentLlet[]
-}
-
-/**
  * Sitja d'emmagatzematge de pinso.
  * @remarks zonaVinculadaId: nau/pastura on s'acredita el consum
  * (per a la precompleció del Destí als Consums Massius) — diferent

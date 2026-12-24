@@ -56,6 +56,7 @@ export function ModalTipusMagatzem({ tipusExistent, onTancar, onSalvat }: ModalT
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.logistica.tipusMagatzem })
+      queryClient.invalidateQueries({ queryKey: queryKeys.logistica.estoc })
       toastExit(tipusExistent ? 'Tipus actualitzat' : 'Tipus creat correctament')
       onSalvat()
     },

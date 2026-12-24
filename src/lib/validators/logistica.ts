@@ -41,18 +41,6 @@ export const crearTipusMagatzemSchema = z.object({
 
 export const actualitzarTipusMagatzemSchema = crearTipusMagatzemSchema
 
-/**
- * Catàleg de Tipus de Llet (fórmules de llet en pols amb
- * composició). Nou juliol 2026, mateix patró que Tipus de Pinso.
- */
-export const crearTipusLletSchema = z.object({
-  codi: z.string().trim().min(1, 'El codi és obligatori').max(50),
-  nom: z.string().trim().min(1, 'El nom és obligatori').max(255),
-  components: z.array(componentSchema).min(1, 'Cal almenys un component'),
-})
-
-export const actualitzarTipusLletSchema = crearTipusLletSchema
-
 export const crearSitjaSchema = z.object({
   nom: z.string().trim().min(1, 'El nom és obligatori').max(255),
   ubicacioId: z.number().int().positive({ message: 'Cal seleccionar una granja' }),
@@ -144,7 +132,6 @@ export const actualitzarConsumSchema = z.object({
 export type RegistrarConsumInput = z.infer<typeof registrarConsumSchema>
 export type CrearTipusPinsoInput = z.infer<typeof crearTipusPinsoSchema>
 export type CrearTipusMagatzemInput = z.infer<typeof crearTipusMagatzemSchema>
-export type CrearTipusLletInput = z.infer<typeof crearTipusLletSchema>
 export type CrearSitjaInput = z.infer<typeof crearSitjaSchema>
 export type ActualitzarSitjaInput = z.infer<typeof actualitzarSitjaSchema>
 export type CrearMagatzemInput = z.infer<typeof crearMagatzemSchema>

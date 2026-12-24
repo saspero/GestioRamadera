@@ -1,13 +1,21 @@
 # 09 — Mòdul de Magatzems (fins juliol 2026, "Logística, Farratges i Sitges")
 
-> **Versió:** 1.3.0  
-> **Última actualització:** Juliol de 2026  
+> **Versió:** 2.0.0  
+> **Última actualització:** Desembre de 2026  
 > **Basat en:** Disseny_Webapp_Gestió_Ramadera_Bovina_-_Mòdul_de_Logística_i_Farratges_V1.docx
 > **Nota de nomenclatura:** el mòdul es deia "Logística" fins juliol de 2026, quan es va renombrar a "Magatzems" (títol, pestanyes, aquest document). El canvi és NOMÉS visual — la ruta es manté `/logistica` i tots els endpoints `/api/logistica/*` no han canviat.
 
 ---
 
 ## 0. Estat d'Implementació
+
+> **Fase 6 del replantejament (desembre 2026): de sis pestanyes a tres.**
+> - **Estoc:** una sola taula amb totes les sitges i magatzems: estoc, ocupació, alerta i accions (editar, eliminar i, només Admin, deshabilitar). Hi ha els botons *Registrar consum*, *Registrar entrada*, *Nova sitja* i *Nou magatzem*. Substitueix les antigues pestanyes "Control d'Estoc" i "Magatzems", que mostraven els mateixos espais dues vegades.
+> - **Catàlegs:** Tipus de pinso i Tipus de magatzem a la mateixa pestanya.
+> - **Historial:** sense canvis (consums i entrades pendents de preu).
+>
+>
+> Les seccions de sota descriuen el comportament de cada funcionalitat; on parlen de "pestanya Magatzems" o "Control d'Estoc", ara és la pestanya **Estoc**.
 
 | Funcionalitat | Estat | Detall |
 |---|---|---|
@@ -168,9 +176,9 @@ A la llista de magatzems, cada element disposa d'un **interruptor visual** per c
 
 Fins juliol de 2026 no existia cap interfície per crear o editar sitges ni magatzems de farratge — només es podien donar d'alta manualment per SQL, cosa que en la pràctica significava que la majoria de tenants no en tenien cap, i el desplegable d'Origen del formulari de Consums Massius quedava buit.
 
-### 4b.1. Pestanya "Magatzems"
+### 4b.1. Creació i edició (pestanya "Estoc")
 
-Dues taules independents, cadascuna amb el seu botó de creació:
+Es creen amb els botons *Nova sitja* i *Nou magatzem*, i s'editen amb el llapis de la seva fila a la taula d'estoc:
 
 **Sitges** (formulari): Nom, Granja (ubicació — no editable un cop creada), Tipus de pinso (desplegable del catàleg, opcional), Estoc actual (kg), Capacitat (kg, opcional), Estoc mínim (kg, opcional — si no s'informa, s'aplica el llindar global).
 
@@ -224,7 +232,7 @@ Admin i Treballador.
 
 ### 4c.6. Eliminació [NOU — agost 2026]
 
-Un tipus de pinso es pot eliminar del catàleg (esborra també els seus components, en cascada). Si alguna sitja el té assignat, la BD ho rebutja per FK i es mostra un missatge clar en lloc d'un error genèric — mateix criteri que a 4b.5. La mateixa regla aplica als catàlegs de Tipus de Magatzem i Tipus de Llet (secció 4b.1 i 4d).
+Un tipus de pinso es pot eliminar del catàleg (esborra també els seus components, en cascada). Si alguna sitja el té assignat, la BD ho rebutja per FK i es mostra un missatge clar en lloc d'un error genèric — mateix criteri que a 4b.5. La mateixa regla aplica al catàleg de Tipus de Magatzem.
 
 ---
 
@@ -289,9 +297,9 @@ Cada consum registrat (secció 2) desa el seu propi cost (`cost_total` a `consum
 
 ---
 
-## 5. Pantalla: Control d'Estoc de Magatzems
+## 5. Pantalla: Estoc
 
-Vista de consulta que mostra l'estat actual de tots els espais d'emmagatzematge:
+Taula única amb l'estat actual de tots els espais d'emmagatzematge (sitges i magatzems), i les seves accions:
 
 | Columna | Descripció |
 |---------|-----------|
@@ -362,7 +370,5 @@ Pestanya "Historial" dins de Magatzems que combina `consums_pinso_nau` i `movime
 | `/api/logistica/tipus-pinso/[id]` | PATCH, DELETE | Admin, Treballador | Edició i eliminació (409 si alguna sitja el fa servir) d'un tipus de pinso |
 | `/api/logistica/tipus-magatzem` | GET, POST | Admin, Treballador | Llistat i creació de tipus de magatzem |
 | `/api/logistica/tipus-magatzem/[id]` | PATCH, DELETE | Admin, Treballador | Edició i eliminació (409 si algun magatzem el fa servir) d'un tipus de magatzem |
-| `/api/logistica/tipus-llet` | GET, POST | Admin, Treballador | Llistat i creació de tipus de llet |
-| `/api/logistica/tipus-llet/[id]` | PATCH, DELETE | Admin, Treballador | Edició i eliminació d'un tipus de llet |
 | `/api/logistica/entrada-estoc` | POST | Admin, Treballador | Registra una entrada d'estoc repartida manualment entre sitges o magatzems |
 | `/api/logistica/historial` | GET | Admin, Treballador | `?dataInici=&dataFi=` — historial combinat de consums (pinso + farratge/palla) |
